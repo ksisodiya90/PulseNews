@@ -1,0 +1,393 @@
+package com.pulsenews.app.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.pulsenews.app.data.local.ArticleEntity
+import com.pulsenews.app.data.local.RssSourceEntity
+import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.repository.NewsRepository
+import com.pulsenews.app.domain.model.DiscoveredFeed
+import com.pulsenews.app.domain.model.FeedFetchResult
+import com.pulsenews.app.domain.model.HealthStatus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class ArticleReadFilter { ALL, UNREAD }
+enum class SourceHealthFilter { ALL, HEALTHY, ISSUES }
+
+data class PulseUiState(
+    val articles: List<ArticleEntity> = emptyList(),
+    val bookmarkedArticles: List<ArticleEntity> = emptyList(),
+    val sources: List<RssSourceEntity> = emptyList(),
+    val isInitialLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val readFilter: ArticleReadFilter = ArticleReadFilter.ALL,
+    val selectedCategory: String = "All",
+    val selectedSourceId: Long? = null,
+    val articleSearchQuery: String = "",
+    val isArticleSearchActive: Boolean = false,
+    val sourceHealthFilter: SourceHealthFilter = SourceHealthFilter.ALL,
+    val isCheckingAllHealth: Boolean = false,
+    val healthCheckCheckedCount: Int = 0,
+    val healthCheckTotalCount: Int = 0,
+    val checkingSourceIds: Set<Long> = emptySet(),
+    val discoveryQuery: String = "",
+    val discoveryCategoryFilter: String = "All",
+    val isSearchingFeeds: Boolean = false,
+    val discoveredFeeds: List<DiscoveredFeed> = FeedDiscoveryService.curatedCatalog,
+    val subscribingUrls: Set<String> = emptySet(),
+    val customUrlInput: String = "",
+    val customTitleInput: String = "",
+    val customCategoryInput: String = "Custom",
+    val isValidatingCustomUrl: Boolean = false,
+    val customValidationResult: FeedFetchResult? = null,
+    val readerFontScale: Float = 1.0f,
+    val readerUseSerif: Boolean = false,
+    val snackbarMessage: String? = null
+) {
+    val availableCategories: List<String>
+        get() = listOf("All") + sources.map { it.category }.distinct().sorted()
+
+    val subscribedFeedUrls: Set<String>
+        get() = sources.map { it.feedUrl.trim().lowercase().trimEnd('/') }.toSet()
+
+    val filteredArticles: List<ArticleEntity>
+        get() = articles.filter { article ->
+            val matchesRead = readFilter == ArticleReadFilter.ALL || !article.isRead
+            val matchesSource = selectedSourceId == null || article.sourceId == selectedSourceId
+            val matchesCategory = selectedSourceId != null ||
+                selectedCategory == "All" ||
+                article.sourceCategory.equals(selectedCategory, ignoreCase = true)
+            val query = articleSearchQuery.trim()
+            val matchesSearch = query.isBlank() ||
+                article.title.contains(query, ignoreCase = true) ||
+                article.summary.contains(query, ignoreCase = true) ||
+                article.sourceTitle.contains(query, ignoreCase = true)
+            matchesRead && matchesSource && matchesCategory && matchesSearch
+        }
+
+    val filteredSources: List<RssSourceEntity>
+        get() = sources.filter { source ->
+            when (sourceHealthFilter) {
+                SourceHealthFilter.ALL -> true
+                SourceHealthFilter.HEALTHY -> source.healthEnum == HealthStatus.HEALTHY
+                SourceHealthFilter.ISSUES -> source.healthEnum == HealthStatus.DEGRADED ||
+                    source.healthEnum == HealthStatus.ERROR
+            }
+        }
+
+    val healthyCount: Int get() = sources.count { it.healthEnum == HealthStatus.HEALTHY }
+    val degradedCount: Int get() = sources.count { it.healthEnum == HealthStatus.DEGRADED }
+    val errorCount: Int get() = sources.count { it.healthEnum == HealthStatus.ERROR }
+    val averageLatencyMs: Long?
+        get() {
+            val values = sources.mapNotNull { it.lastLatencyMs }.filter { it > 0 }
+            return if (values.isEmpty()) null else values.average().toLong()
+        }
+
+    val healthCheckProgress: Float
+        get() = if (healthCheckTotalCount <= 0) 0f
+        else (healthCheckCheckedCount.toFloat() / healthCheckTotalCount.toFloat()).coerceIn(0f, 1f)
+}
+
+class PulseViewModel(
+    private val repository: NewsRepository
+) : ViewModel() {
+
+    private val localState = MutableStateFlow(PulseUiState())
+    private var searchJob: Job? = null
+
+    val uiState: StateFlow<PulseUiState> = combine(
+        localState,
+        repository.articlesFlow,
+        repository.bookmarkedArticlesFlow,
+        repository.sourcesFlow
+    ) { state, articles, bookmarks, sources ->
+        state.copy(
+            articles = articles,
+            bookmarkedArticles = bookmarks,
+            sources = sources
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PulseUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            repository.ensureStarterSourcesSeeded()
+            refreshAllFeeds(silent = true)
+            localState.update { it.copy(isInitialLoading = false) }
+        }
+    }
+
+    fun observeArticle(articleId: Long): Flow<ArticleEntity?> = repository.observeArticle(articleId)
+
+    fun refreshAllFeeds(silent: Boolean = false) {
+        if (localState.value.isRefreshing) return
+        viewModelScope.launch {
+            localState.update { it.copy(isRefreshing = true) }
+            val added = runCatching { repository.refreshAllFeeds() }.getOrDefault(0)
+            localState.update {
+                it.copy(
+                    isRefreshing = false,
+                    isInitialLoading = false,
+                    snackbarMessage = if (!silent) {
+                        if (added > 0) "Synced $added new ${if (added == 1) "story" else "stories"}"
+                        else "All feeds are up to date"
+                    } else it.snackbarMessage
+                )
+            }
+        }
+    }
+
+    fun setReadFilter(filter: ArticleReadFilter) {
+        localState.update { it.copy(readFilter = filter) }
+    }
+
+    fun selectCategory(category: String) {
+        localState.update { it.copy(selectedCategory = category, selectedSourceId = null) }
+    }
+
+    fun selectSourceFilter(sourceId: Long?) {
+        localState.update { it.copy(selectedSourceId = sourceId, selectedCategory = "All") }
+    }
+
+    fun toggleArticleSearch(active: Boolean) {
+        localState.update {
+            it.copy(
+                isArticleSearchActive = active,
+                articleSearchQuery = if (!active) "" else it.articleSearchQuery
+            )
+        }
+    }
+
+    fun updateArticleSearchQuery(query: String) {
+        localState.update { it.copy(articleSearchQuery = query) }
+    }
+
+    fun toggleBookmark(articleId: Long) {
+        viewModelScope.launch {
+            repository.toggleBookmark(articleId)
+        }
+    }
+
+    fun markArticleRead(articleId: Long) {
+        viewModelScope.launch {
+            repository.markRead(articleId)
+        }
+    }
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            repository.markAllRead()
+            showMessage("Marked all stories as read")
+        }
+    }
+
+    // --- RSS Sources & Health Center ---
+
+    fun setSourceHealthFilter(filter: SourceHealthFilter) {
+        localState.update { it.copy(sourceHealthFilter = filter) }
+    }
+
+    fun checkSingleSourceHealth(source: RssSourceEntity) {
+        if (source.id in localState.value.checkingSourceIds) return
+        viewModelScope.launch {
+            localState.update { it.copy(checkingSourceIds = it.checkingSourceIds + source.id) }
+            val report = repository.checkSourceHealth(source.id)
+            localState.update { it.copy(checkingSourceIds = it.checkingSourceIds - source.id) }
+            if (report != null) {
+                val label = when (report.status) {
+                    HealthStatus.HEALTHY -> "${source.title}: Healthy (${report.httpCode} · ${report.latencyMs} ms)"
+                    HealthStatus.DEGRADED -> "${source.title}: Slow or empty (${report.latencyMs} ms)"
+                    HealthStatus.ERROR -> "${source.title}: ${report.errorMessage ?: "Unreachable"}"
+                    HealthStatus.UNKNOWN -> "${source.title}: Status unknown"
+                }
+                showMessage(label)
+            }
+        }
+    }
+
+    fun checkAllSourcesHealth() {
+        if (localState.value.isCheckingAllHealth) return
+        viewModelScope.launch {
+            localState.update {
+                it.copy(
+                    isCheckingAllHealth = true,
+                    healthCheckCheckedCount = 0,
+                    healthCheckTotalCount = uiState.value.sources.size
+                )
+            }
+            repository.checkAllSourcesHealth { checked, total ->
+                localState.update {
+                    it.copy(
+                        healthCheckCheckedCount = checked,
+                        healthCheckTotalCount = total
+                    )
+                }
+            }
+            localState.update { it.copy(isCheckingAllHealth = false) }
+            val current = uiState.value
+            showMessage(
+                "Health scan complete: ${current.healthyCount} healthy, ${current.degradedCount + current.errorCount} issues"
+            )
+        }
+    }
+
+    fun deleteSource(source: RssSourceEntity) {
+        viewModelScope.launch {
+            repository.deleteSource(source.id)
+            if (localState.value.selectedSourceId == source.id) {
+                localState.update { it.copy(selectedSourceId = null) }
+            }
+            showMessage("Removed ${source.title}")
+        }
+    }
+
+    // --- Search & Discover Feeds ---
+
+    fun updateDiscoveryQuery(query: String) {
+        localState.update { it.copy(discoveryQuery = query) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            localState.update {
+                it.copy(
+                    isSearchingFeeds = false,
+                    discoveredFeeds = FeedDiscoveryService.curatedCatalog
+                )
+            }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(350)
+            localState.update { it.copy(isSearchingFeeds = true) }
+            val results = repository.searchDiscoverableFeeds(query)
+            localState.update {
+                it.copy(
+                    isSearchingFeeds = false,
+                    discoveredFeeds = results
+                )
+            }
+        }
+    }
+
+    fun setDiscoveryCategoryFilter(category: String) {
+        localState.update { it.copy(discoveryCategoryFilter = category) }
+    }
+
+    fun subscribeToDiscoveredFeed(feed: DiscoveredFeed) {
+        val key = feed.feedUrl.trim().lowercase().trimEnd('/')
+        if (key in localState.value.subscribingUrls) return
+        viewModelScope.launch {
+            localState.update { it.copy(subscribingUrls = it.subscribingUrls + key) }
+            val result = repository.addDiscoveredFeed(feed)
+            localState.update { it.copy(subscribingUrls = it.subscribingUrls - key) }
+            result.onSuccess { saved ->
+                showMessage("Subscribed to ${saved.title}")
+            }.onFailure { err ->
+                showMessage(err.message ?: "Could not subscribe to feed")
+            }
+        }
+    }
+
+    // --- Custom RSS Link Flow ---
+
+    fun updateCustomUrlInput(url: String) {
+        localState.update {
+            it.copy(
+                customUrlInput = url,
+                customValidationResult = if (url != it.customUrlInput) null else it.customValidationResult
+            )
+        }
+    }
+
+    fun updateCustomTitleInput(title: String) {
+        localState.update { it.copy(customTitleInput = title) }
+    }
+
+    fun updateCustomCategoryInput(category: String) {
+        localState.update { it.copy(customCategoryInput = category) }
+    }
+
+    fun validateCustomRssUrl() {
+        val raw = localState.value.customUrlInput.trim()
+        if (raw.isBlank()) return
+        viewModelScope.launch {
+            localState.update { it.copy(isValidatingCustomUrl = true, customValidationResult = null) }
+            val result = repository.validateCustomFeed(raw)
+            localState.update {
+                it.copy(
+                    isValidatingCustomUrl = false,
+                    customValidationResult = result,
+                    customTitleInput = result.parsedFeed?.title ?: it.customTitleInput
+                )
+            }
+        }
+    }
+
+    fun confirmAddCustomRss(onSuccess: () -> Unit) {
+        val validation = localState.value.customValidationResult ?: return
+        viewModelScope.launch {
+            val result = repository.addSourceFromValidation(
+                fetchResult = validation,
+                customTitle = localState.value.customTitleInput,
+                category = localState.value.customCategoryInput
+            )
+            result.onSuccess { saved ->
+                resetCustomRssForm()
+                showMessage("Added ${saved.title} (${saved.articleCount} stories)")
+                onSuccess()
+            }.onFailure { err ->
+                showMessage(err.message ?: "Unable to add custom feed")
+            }
+        }
+    }
+
+    fun resetCustomRssForm() {
+        localState.update {
+            it.copy(
+                customUrlInput = "",
+                customTitleInput = "",
+                customCategoryInput = "Custom",
+                isValidatingCustomUrl = false,
+                customValidationResult = null
+            )
+        }
+    }
+
+    // --- Reader Typography ---
+
+    fun setReaderFontScale(scale: Float) {
+        localState.update { it.copy(readerFontScale = scale.coerceIn(0.85f, 1.45f)) }
+    }
+
+    fun setReaderUseSerif(useSerif: Boolean) {
+        localState.update { it.copy(readerUseSerif = useSerif) }
+    }
+
+    fun consumeSnackbar() {
+        localState.update { it.copy(snackbarMessage = null) }
+    }
+
+    private fun showMessage(message: String) {
+        localState.update { it.copy(snackbarMessage = message) }
+    }
+
+    class Factory(private val repository: NewsRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return PulseViewModel(repository) as T
+        }
+    }
+}
