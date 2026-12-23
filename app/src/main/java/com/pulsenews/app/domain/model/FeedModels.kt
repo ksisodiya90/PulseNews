@@ -7,12 +7,43 @@ enum class HealthStatus {
     UNKNOWN
 }
 
+enum class NewsRegion(val label: String) {
+    INDIA("India"),
+    INTERNATIONAL("International"),
+    LOCAL("Local")
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    AMOLED("AMOLED Black")
+}
+
+enum class AppColorPalette(val label: String) {
+    DYNAMIC("Material You"),
+    COBALT("Editorial Cobalt"),
+    CRIMSON("Crimson Ink"),
+    EMERALD("Emerald Pulse"),
+    APRICOT("Sunset Apricot"),
+    IRIS("Royal Iris")
+}
+
+enum class FeedLayoutMode(val label: String) {
+    BIG_LIST("Big List"),
+    SMALL_LIST("Small List"),
+    GRID("Grid"),
+    STAGGERED_GRID("Pinterest")
+}
+
 data class DiscoveredFeed(
     val title: String,
     val feedUrl: String,
     val siteUrl: String = "",
     val description: String = "",
     val category: String = "General",
+    val region: NewsRegion = NewsRegion.INTERNATIONAL,
+    val cityName: String? = null,
     val iconUrl: String? = null,
     val subscriberCount: Int? = null,
     val isFromOnlineSearch: Boolean = false

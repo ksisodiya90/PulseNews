@@ -7,9 +7,13 @@ import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.data.local.RssSourceEntity
 import com.pulsenews.app.data.remote.FeedDiscoveryService
 import com.pulsenews.app.data.repository.NewsRepository
+import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
+import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.NewsRegion
+import com.pulsenews.app.domain.model.ThemeMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,8 +24,33 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
-enum class ArticleReadFilter { ALL, UNREAD }
+enum class NewsScope(val label: String) {
+    ALL("All"),
+    INDIA("India"),
+    INTERNATIONAL("World"),
+    LOCAL("Local")
+}
+
+enum class ArticleReadFilter(val label: String) {
+    ALL("All"),
+    UNREAD("Unread"),
+    BOOKMARKED("Saved")
+}
+
+enum class ArticleTimeFilter(val label: String) {
+    ANYTIME("Anytime"),
+    TODAY_24H("Last 24h"),
+    THIS_WEEK("This Week")
+}
+
+enum class ArticleSortOrder(val label: String) {
+    NEWEST("Newest"),
+    SHORTEST_READ("Quick Reads"),
+    LONGEST_READ("Deep Reads")
+}
+
 enum class SourceHealthFilter { ALL, HEALTHY, ISSUES }
 
 data class PulseUiState(
@@ -30,16 +59,34 @@ data class PulseUiState(
     val sources: List<RssSourceEntity> = emptyList(),
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    // Appearance & Layout Preferences
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
+    val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
+    // Scope & Local City
+    val selectedScope: NewsScope = NewsScope.ALL,
+    val selectedCity: String = "Bengaluru",
+    val isSwitchingCity: Boolean = false,
+    // Smart Feed Filters
     val readFilter: ArticleReadFilter = ArticleReadFilter.ALL,
+    val timeFilter: ArticleTimeFilter = ArticleTimeFilter.ANYTIME,
+    val sortOrder: ArticleSortOrder = ArticleSortOrder.NEWEST,
+    val imagesOnlyFilter: Boolean = false,
     val selectedCategory: String = "All",
     val selectedSourceId: Long? = null,
     val articleSearchQuery: String = "",
     val isArticleSearchActive: Boolean = false,
+    // Full-Article Reader Extraction
+    val extractingArticleIds: Set<Long> = emptySet(),
+    val readerFontScale: Float = 1.0f,
+    val readerUseSerif: Boolean = false,
+    // RSS Sources & Health Center
     val sourceHealthFilter: SourceHealthFilter = SourceHealthFilter.ALL,
     val isCheckingAllHealth: Boolean = false,
     val healthCheckCheckedCount: Int = 0,
     val healthCheckTotalCount: Int = 0,
     val checkingSourceIds: Set<Long> = emptySet(),
+    // Discovery & Custom RSS
     val discoveryQuery: String = "",
     val discoveryCategoryFilter: String = "All",
     val isSearchingFeeds: Boolean = false,
@@ -48,31 +95,81 @@ data class PulseUiState(
     val customUrlInput: String = "",
     val customTitleInput: String = "",
     val customCategoryInput: String = "Custom",
+    val customRegionInput: NewsRegion = NewsRegion.INTERNATIONAL,
     val isValidatingCustomUrl: Boolean = false,
     val customValidationResult: FeedFetchResult? = null,
-    val readerFontScale: Float = 1.0f,
-    val readerUseSerif: Boolean = false,
     val snackbarMessage: String? = null
 ) {
+    val activeSmartFilterCount: Int
+        get() {
+            var count = 0
+            if (readFilter != ArticleReadFilter.ALL) count++
+            if (timeFilter != ArticleTimeFilter.ANYTIME) count++
+            if (sortOrder != ArticleSortOrder.NEWEST) count++
+            if (imagesOnlyFilter) count++
+            return count
+        }
+
     val availableCategories: List<String>
-        get() = listOf("All") + sources.map { it.category }.distinct().sorted()
+        get() {
+            val scopedSources = when (selectedScope) {
+                NewsScope.ALL -> sources
+                NewsScope.INDIA -> sources.filter { it.regionEnum == NewsRegion.INDIA }
+                NewsScope.INTERNATIONAL -> sources.filter { it.regionEnum == NewsRegion.INTERNATIONAL }
+                NewsScope.LOCAL -> sources.filter { it.regionEnum == NewsRegion.LOCAL }
+            }
+            return listOf("All") + scopedSources.map { it.category }.distinct().sorted()
+        }
 
     val subscribedFeedUrls: Set<String>
         get() = sources.map { it.feedUrl.trim().lowercase().trimEnd('/') }.toSet()
 
     val filteredArticles: List<ArticleEntity>
-        get() = articles.filter { article ->
-            val matchesRead = readFilter == ArticleReadFilter.ALL || !article.isRead
-            val matchesSource = selectedSourceId == null || article.sourceId == selectedSourceId
-            val matchesCategory = selectedSourceId != null ||
-                selectedCategory == "All" ||
-                article.sourceCategory.equals(selectedCategory, ignoreCase = true)
+        get() {
+            val now = System.currentTimeMillis()
+            val cutoff = when (timeFilter) {
+                ArticleTimeFilter.ANYTIME -> 0L
+                ArticleTimeFilter.TODAY_24H -> now - TimeUnit.HOURS.toMillis(24)
+                ArticleTimeFilter.THIS_WEEK -> now - TimeUnit.DAYS.toMillis(7)
+            }
             val query = articleSearchQuery.trim()
-            val matchesSearch = query.isBlank() ||
-                article.title.contains(query, ignoreCase = true) ||
-                article.summary.contains(query, ignoreCase = true) ||
-                article.sourceTitle.contains(query, ignoreCase = true)
-            matchesRead && matchesSource && matchesCategory && matchesSearch
+
+            val filtered = articles.filter { article ->
+                val matchesScope = if (selectedSourceId != null) true else when (selectedScope) {
+                    NewsScope.ALL -> true
+                    NewsScope.INDIA -> article.regionEnum == NewsRegion.INDIA
+                    NewsScope.INTERNATIONAL -> article.regionEnum == NewsRegion.INTERNATIONAL
+                    NewsScope.LOCAL -> article.regionEnum == NewsRegion.LOCAL
+                }
+                val matchesRead = when (readFilter) {
+                    ArticleReadFilter.ALL -> true
+                    ArticleReadFilter.UNREAD -> !article.isRead
+                    ArticleReadFilter.BOOKMARKED -> article.isBookmarked
+                }
+                val matchesTime = cutoff == 0L || article.publishedAt >= cutoff
+                val matchesImage = !imagesOnlyFilter || !article.imageUrl.isNullOrBlank()
+                val matchesSource = selectedSourceId == null || article.sourceId == selectedSourceId
+                val matchesCategory = selectedSourceId != null ||
+                    selectedCategory == "All" ||
+                    article.sourceCategory.equals(selectedCategory, ignoreCase = true)
+                val matchesSearch = query.isBlank() ||
+                    article.title.contains(query, ignoreCase = true) ||
+                    article.summary.contains(query, ignoreCase = true) ||
+                    article.sourceTitle.contains(query, ignoreCase = true)
+
+                matchesScope && matchesRead && matchesTime && matchesImage &&
+                    matchesSource && matchesCategory && matchesSearch
+            }
+
+            return when (sortOrder) {
+                ArticleSortOrder.NEWEST -> filtered.sortedByDescending { it.publishedAt }
+                ArticleSortOrder.SHORTEST_READ -> filtered.sortedWith(
+                    compareBy<ArticleEntity> { it.readTimeMinutes }.thenByDescending { it.publishedAt }
+                )
+                ArticleSortOrder.LONGEST_READ -> filtered.sortedWith(
+                    compareByDescending<ArticleEntity> { it.readTimeMinutes }.thenByDescending { it.publishedAt }
+                )
+            }
         }
 
     val filteredSources: List<RssSourceEntity>
@@ -103,7 +200,17 @@ class PulseViewModel(
     private val repository: NewsRepository
 ) : ViewModel() {
 
-    private val localState = MutableStateFlow(PulseUiState())
+    private val initialPrefs = repository.loadPreferences()
+    private val localState = MutableStateFlow(
+        PulseUiState(
+            themeMode = initialPrefs.themeMode,
+            colorPalette = initialPrefs.colorPalette,
+            feedLayoutMode = initialPrefs.feedLayoutMode,
+            selectedCity = initialPrefs.selectedCity,
+            readerFontScale = initialPrefs.readerFontScale,
+            readerUseSerif = initialPrefs.readerUseSerif
+        )
+    )
     private var searchJob: Job? = null
 
     val uiState: StateFlow<PulseUiState> = combine(
@@ -120,7 +227,7 @@ class PulseViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PulseUiState()
+        initialValue = localState.value
     )
 
     init {
@@ -133,21 +240,58 @@ class PulseViewModel(
 
     fun observeArticle(articleId: Long): Flow<ArticleEntity?> = repository.observeArticle(articleId)
 
-    fun refreshAllFeeds(silent: Boolean = false) {
-        if (localState.value.isRefreshing) return
+    // --- Theme, Palette & Layout ---
+
+    fun setThemeMode(mode: ThemeMode) {
+        repository.saveThemeMode(mode)
+        localState.update { it.copy(themeMode = mode) }
+    }
+
+    fun setColorPalette(palette: AppColorPalette) {
+        repository.saveColorPalette(palette)
+        localState.update { it.copy(colorPalette = palette) }
+    }
+
+    fun setFeedLayoutMode(mode: FeedLayoutMode) {
+        repository.saveFeedLayoutMode(mode)
+        localState.update { it.copy(feedLayoutMode = mode) }
+    }
+
+    fun cycleFeedLayoutMode() {
+        val entries = FeedLayoutMode.entries
+        val next = entries[(entries.indexOf(localState.value.feedLayoutMode) + 1) % entries.size]
+        setFeedLayoutMode(next)
+        showMessage("Layout: ${next.label}")
+    }
+
+    // --- Scope, Local City & Smart Filters ---
+
+    fun selectScope(scope: NewsScope) {
+        localState.update {
+            it.copy(
+                selectedScope = scope,
+                selectedCategory = "All",
+                selectedSourceId = null
+            )
+        }
+    }
+
+    fun selectLocalCity(cityName: String) {
+        val clean = cityName.trim()
+        if (clean.isBlank()) return
         viewModelScope.launch {
-            localState.update { it.copy(isRefreshing = true) }
-            val added = runCatching { repository.refreshAllFeeds() }.getOrDefault(0)
             localState.update {
                 it.copy(
-                    isRefreshing = false,
-                    isInitialLoading = false,
-                    snackbarMessage = if (!silent) {
-                        if (added > 0) "Synced $added new ${if (added == 1) "story" else "stories"}"
-                        else "All feeds are up to date"
-                    } else it.snackbarMessage
+                    selectedCity = clean,
+                    selectedScope = NewsScope.LOCAL,
+                    selectedCategory = "All",
+                    selectedSourceId = null,
+                    isSwitchingCity = true
                 )
             }
+            val added = runCatching { repository.selectLocalCity(clean) }.getOrDefault(0)
+            localState.update { it.copy(isSwitchingCity = false) }
+            showMessage("Loaded $added local stories for $clean")
         }
     }
 
@@ -155,12 +299,42 @@ class PulseViewModel(
         localState.update { it.copy(readFilter = filter) }
     }
 
+    fun setTimeFilter(filter: ArticleTimeFilter) {
+        localState.update { it.copy(timeFilter = filter) }
+    }
+
+    fun setSortOrder(order: ArticleSortOrder) {
+        localState.update { it.copy(sortOrder = order) }
+    }
+
+    fun setImagesOnlyFilter(enabled: Boolean) {
+        localState.update { it.copy(imagesOnlyFilter = enabled) }
+    }
+
+    fun resetSmartFilters() {
+        localState.update {
+            it.copy(
+                readFilter = ArticleReadFilter.ALL,
+                timeFilter = ArticleTimeFilter.ANYTIME,
+                sortOrder = ArticleSortOrder.NEWEST,
+                imagesOnlyFilter = false,
+                selectedCategory = "All"
+            )
+        }
+    }
+
     fun selectCategory(category: String) {
         localState.update { it.copy(selectedCategory = category, selectedSourceId = null) }
     }
 
     fun selectSourceFilter(sourceId: Long?) {
-        localState.update { it.copy(selectedSourceId = sourceId, selectedCategory = "All") }
+        localState.update {
+            it.copy(
+                selectedSourceId = sourceId,
+                selectedCategory = "All",
+                selectedScope = if (sourceId != null) NewsScope.ALL else it.selectedScope
+            )
+        }
     }
 
     fun toggleArticleSearch(active: Boolean) {
@@ -176,16 +350,44 @@ class PulseViewModel(
         localState.update { it.copy(articleSearchQuery = query) }
     }
 
-    fun toggleBookmark(articleId: Long) {
+    // --- Feed Refresh & Full-Article Extraction ---
+
+    fun refreshAllFeeds(silent: Boolean = false) {
+        if (localState.value.isRefreshing) return
         viewModelScope.launch {
-            repository.toggleBookmark(articleId)
+            localState.update { it.copy(isRefreshing = true) }
+            val added = runCatching { repository.refreshAllFeeds() }.getOrDefault(0)
+            localState.update {
+                it.copy(
+                    isRefreshing = false,
+                    isInitialLoading = false,
+                    snackbarMessage = if (!silent) {
+                        if (added > 0) "Synced $added new ${if (added == 1) "story" else "stories"} · extracting full articles in background"
+                        else "All feeds are up to date"
+                    } else it.snackbarMessage
+                )
+            }
         }
     }
 
-    fun markArticleRead(articleId: Long) {
+    fun ensureFullArticleExtracted(articleId: Long, forceRefresh: Boolean = false) {
+        if (articleId in localState.value.extractingArticleIds) return
         viewModelScope.launch {
-            repository.markRead(articleId)
+            localState.update { it.copy(extractingArticleIds = it.extractingArticleIds + articleId) }
+            val success = runCatching { repository.extractFullArticle(articleId, forceRefresh) }.getOrDefault(false)
+            localState.update { it.copy(extractingArticleIds = it.extractingArticleIds - articleId) }
+            if (forceRefresh) {
+                showMessage(if (success) "Full article refreshed in Reader Mode" else "Publisher limited full-text extraction")
+            }
         }
+    }
+
+    fun toggleBookmark(articleId: Long) {
+        viewModelScope.launch { repository.toggleBookmark(articleId) }
+    }
+
+    fun markArticleRead(articleId: Long) {
+        viewModelScope.launch { repository.markRead(articleId) }
     }
 
     fun markAllRead() {
@@ -320,6 +522,10 @@ class PulseViewModel(
         localState.update { it.copy(customCategoryInput = category) }
     }
 
+    fun updateCustomRegionInput(region: NewsRegion) {
+        localState.update { it.copy(customRegionInput = region) }
+    }
+
     fun validateCustomRssUrl() {
         val raw = localState.value.customUrlInput.trim()
         if (raw.isBlank()) return
@@ -342,7 +548,8 @@ class PulseViewModel(
             val result = repository.addSourceFromValidation(
                 fetchResult = validation,
                 customTitle = localState.value.customTitleInput,
-                category = localState.value.customCategoryInput
+                category = localState.value.customCategoryInput,
+                region = localState.value.customRegionInput
             )
             result.onSuccess { saved ->
                 resetCustomRssForm()
@@ -360,6 +567,7 @@ class PulseViewModel(
                 customUrlInput = "",
                 customTitleInput = "",
                 customCategoryInput = "Custom",
+                customRegionInput = NewsRegion.INTERNATIONAL,
                 isValidatingCustomUrl = false,
                 customValidationResult = null
             )
@@ -369,10 +577,13 @@ class PulseViewModel(
     // --- Reader Typography ---
 
     fun setReaderFontScale(scale: Float) {
-        localState.update { it.copy(readerFontScale = scale.coerceIn(0.85f, 1.45f)) }
+        val clamped = scale.coerceIn(0.85f, 1.45f)
+        repository.saveReaderTypography(clamped, localState.value.readerUseSerif)
+        localState.update { it.copy(readerFontScale = clamped) }
     }
 
     fun setReaderUseSerif(useSerif: Boolean) {
+        repository.saveReaderTypography(localState.value.readerFontScale, useSerif)
         localState.update { it.copy(readerUseSerif = useSerif) }
     }
 

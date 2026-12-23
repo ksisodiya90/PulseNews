@@ -331,6 +331,7 @@ fun CustomRssBottomSheet(
     onUrlChange: (String) -> Unit,
     onTitleChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
+    onRegionChange: (com.pulsenews.app.domain.model.NewsRegion) -> Unit,
     onValidate: () -> Unit,
     onConfirmAdd: () -> Unit,
     onDismiss: () -> Unit
@@ -413,7 +414,6 @@ fun CustomRssBottomSheet(
                 }
             }
 
-            // Validation Preview Card
             if (validation != null) {
                 if (validation.parsedFeed != null) {
                     val parsed = validation.parsedFeed
@@ -483,6 +483,22 @@ fun CustomRssBottomSheet(
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            Text(
+                                text = "Region",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.pulsenews.app.domain.model.NewsRegion.entries.forEach { region ->
+                                    FilterChip(
+                                        selected = uiState.customRegionInput == region,
+                                        onClick = { onRegionChange(region) },
+                                        label = { Text(region.label) },
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                }
+                            }
 
                             Text(
                                 text = "Category",

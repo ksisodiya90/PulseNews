@@ -1,13 +1,17 @@
 package com.pulsenews.app
 
+import com.pulsenews.app.data.remote.ArticleExtractor
+import com.pulsenews.app.data.remote.LocalCityCatalog
 import com.pulsenews.app.data.remote.RssNetworkService
 import com.pulsenews.app.data.remote.RssParser
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.NewsRegion
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -103,13 +107,61 @@ class RssEngineTest {
     }
 
     @Test
+    fun extractsFullArticleBodyAndStripsBoilerplate() {
+        val html = """
+            <!doctype html>
+            <html>
+              <head>
+                <meta property="og:image" content="https://news.example.com/hero.jpg" />
+                <meta name="author" content="Priya Sharma" />
+              </head>
+              <body>
+                <nav><a href="/">Home</a><a href="/world">World</a></nav>
+                <article>
+                  <h1>Major Breakthrough in Battery Density</h1>
+                  <p>Researchers in Bengaluru have demonstrated a solid-state lithium battery capable of charging to eighty percent in six minutes without thermal degradation.</p>
+                  <h2>Why it matters for electric vehicles</h2>
+                  <p>Automakers have long struggled to balance energy density, safety, and manufacturing cost across harsh summer climates in India and Europe.</p>
+                  <blockquote>This cell architecture removes flammable liquid electrolytes while doubling cycle longevity in field testing.</blockquote>
+                  <img src="https://news.example.com/cell-diagram.jpg" width="800" height="500" />
+                  <p>Pilot production lines are scheduled to begin next quarter in partnership with domestic manufacturing hubs.</p>
+                </article>
+                <aside class="related-stories"><p>Subscribe to our newsletter for daily updates!</p></aside>
+                <footer>Copyright 2026 Example Media</footer>
+              </body>
+            </html>
+        """.trimIndent()
+
+        val extractor = ArticleExtractor(OkHttpClient())
+        val extracted = extractor.extractFromHtml(html, "https://news.example.com/battery")
+        assertNotNull(extracted)
+        assertEquals("Priya Sharma", extracted!!.author)
+        assertEquals("https://news.example.com/hero.jpg", extracted.heroImageUrl)
+        assertTrue(extracted.fullText.contains("## Why it matters for electric vehicles"))
+        assertTrue(extracted.fullText.contains("> This cell architecture removes flammable liquid electrolytes"))
+        assertTrue(extracted.fullText.contains("[IMG]https://news.example.com/cell-diagram.jpg"))
+        assertFalse(extracted.fullText.contains("Subscribe to our newsletter"))
+    }
+
+    @Test
+    fun localCityCatalogResolvesMajorAndCustomCities() {
+        val bengaluruFeeds = LocalCityCatalog.feedsForCity("Bengaluru")
+        assertTrue(bengaluruFeeds.size >= 2)
+        assertTrue(bengaluruFeeds.all { it.region == NewsRegion.LOCAL && it.cityName == "Bengaluru" })
+
+        val customCityFeeds = LocalCityCatalog.feedsForCity("Udaipur")
+        assertEquals(1, customCityFeeds.size)
+        assertTrue(customCityFeeds.first().feedUrl.contains("Udaipur"))
+        assertEquals(NewsRegion.LOCAL, customCityFeeds.first().region)
+    }
+
+    @Test
     fun healthCheckReportsHealthyDegradedErrorAndAutoDiscovery() = runTest {
         val server = MockWebServer()
         server.start()
         try {
             val service = RssNetworkService(OkHttpClient())
 
-            // 1. Healthy RSS response
             val validRss = """
                 <rss version="2.0"><channel><title>Mock News</title>
                 <item><title>Story A</title><link>https://mock.test/a</link></item>
@@ -121,20 +173,17 @@ class RssEngineTest {
             assertEquals(200, healthy.healthReport.httpCode)
             assertEquals(1, healthy.healthReport.articleCount)
 
-            // 2. Empty valid feed -> DEGRADED
             val emptyRss = "<rss version=\"2.0\"><channel><title>Empty Feed</title></channel></rss>"
             server.enqueue(MockResponse().setResponseCode(200).setBody(emptyRss))
             val degraded = service.fetchFeed(server.url("/empty.xml").toString())
             assertEquals(HealthStatus.DEGRADED, degraded.healthReport.status)
 
-            // 3. HTTP 404 -> ERROR
             server.enqueue(MockResponse().setResponseCode(404).setBody("Not Found"))
             val broken = service.fetchFeed(server.url("/missing.xml").toString())
             assertEquals(HealthStatus.ERROR, broken.healthReport.status)
             assertEquals(404, broken.healthReport.httpCode)
             assertNull(broken.parsedFeed)
 
-            // 4. HTML page auto-discovery -> follows alternate link to RSS
             val htmlPage = """
                 <html><head>
                   <link rel="alternate" type="application/rss+xml" title="Auto Feed" href="/discovered.xml"/>

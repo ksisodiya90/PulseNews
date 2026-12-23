@@ -1,6 +1,7 @@
 package com.pulsenews.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,12 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
@@ -202,13 +203,13 @@ fun ExpressiveEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
+            .padding(horizontal = 32.dp, vertical = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .size(100.dp)
                 .clip(MaterialShapes.SoftBurst.toShape())
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
@@ -217,7 +218,7 @@ fun ExpressiveEmptyState(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(44.dp)
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -235,7 +236,7 @@ fun ExpressiveEmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
             Button(
                 onClick = onAction,
                 shape = RoundedCornerShape(50)
@@ -246,36 +247,42 @@ fun ExpressiveEmptyState(
     }
 }
 
+/**
+ * 1. BIG LIST / HERO MAGAZINE CARD — Material 3 Expressive editorial card with large 16:9 image,
+ * vibrant container badges, bold headline, summary, and full-reader-ready indicator.
+ */
 @Composable
-fun ArticleHeroCard(
+fun ArticleBigCard(
     article: ArticleEntity,
+    isFeatured: Boolean = false,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val readAlpha = if (article.isRead) 0.72f else 1.0f
+    val cardShape = if (isFeatured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
+    val containerColor = if (isFeatured) MaterialTheme.colorScheme.surfaceContainerHigh
+    else MaterialTheme.colorScheme.surfaceContainerLow
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(cardShape)
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
+        shape = cardShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (!article.imageUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9.5f)
+                        .aspectRatio(if (isFeatured) 16f / 9.5f else 16f / 9f)
+                        .padding(if (isFeatured) 0.dp else 10.dp)
                         .clip(
-                            RoundedCornerShape(
-                                topStart = 32.dp,
-                                topEnd = 32.dp,
-                                bottomStart = 20.dp,
-                                bottomEnd = 20.dp
-                            )
+                            if (isFeatured) RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
+                            else MaterialTheme.shapes.medium
                         )
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
@@ -290,27 +297,46 @@ fun ArticleHeroCard(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.25f)
-                                    )
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))
                                 )
                             )
                     )
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(14.dp),
+                            .padding(12.dp),
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = if (isFeatured) MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
+                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        contentColor = if (isFeatured) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurface
                     ) {
                         Text(
-                            text = "TOP STORY · ${article.sourceCategory.uppercase()}",
+                            text = if (isFeatured) "TOP STORY · ${article.sourceCategory.uppercase()}"
+                            else (article.cityName ?: article.sourceCategory).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                    if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(12.dp))
+                                Text("Reader", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             }
@@ -318,7 +344,8 @@ fun ArticleHeroCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .alpha(readAlpha)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -355,28 +382,28 @@ fun ArticleHeroCard(
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = if (isFeatured) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 if (article.summary.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = article.summary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
+                        maxLines = if (isFeatured) 3 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -385,7 +412,7 @@ fun ArticleHeroCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
@@ -398,8 +425,19 @@ fun ArticleHeroCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (article.isRead) {
+                            Text(
+                                text = "· Read",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                    IconButton(onClick = onBookmarkClick) {
+
+                    IconButton(
+                        onClick = onBookmarkClick,
+                        modifier = Modifier.size(36.dp)
+                    ) {
                         Icon(
                             imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (article.isBookmarked) "Remove bookmark" else "Save story",
@@ -412,14 +450,128 @@ fun ArticleHeroCard(
     }
 }
 
+/**
+ * 2. SMALL LIST CARD — Compact, scannable row showing maximum headlines per screen.
+ */
 @Composable
-fun ArticleListCard(
+fun ArticleSmallListCard(
     article: ArticleEntity,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val readAlpha = if (article.isRead) 0.68f else 1.0f
+    val readAlpha = if (article.isRead) 0.65f else 1.0f
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!article.imageUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = article.imageUrl,
+                    contentDescription = article.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(readAlpha),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = article.sourceTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = "· ${Formatters.relativeTime(article.publishedAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "${article.cityName ?: article.sourceCategory} · ${article.readTimeMinutes}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoStories,
+                            contentDescription = "Reader ready",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = onBookmarkClick,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (article.isBookmarked) "Unsave" else "Save",
+                    tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 3. UNIFORM GRID CARD — Clean 2-column balanced visual tile.
+ */
+@Composable
+fun ArticleGridCard(
+    article: ArticleEntity,
+    onClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val readAlpha = if (article.isRead) 0.7f else 1.0f
 
     Card(
         modifier = modifier
@@ -427,130 +579,276 @@ fun ArticleListCard(
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 11f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .alpha(readAlpha)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (!article.sourceIconUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = article.sourceIconUrl,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                            )
-                        }
-                        Text(
-                            text = article.sourceTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Text(
-                        text = article.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (article.summary.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = article.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
                 if (!article.imageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = article.imageUrl,
                         contentDescription = article.title,
                         contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
                         modifier = Modifier
-                            .size(92.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ExpressiveSourceAvatar(
+                            title = article.sourceTitle,
+                            iconUrl = article.sourceIconUrl,
+                            size = 46.dp,
+                            shapeSeed = article.id.toInt()
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                ) {
+                    Text(
+                        text = article.cityName ?: article.sourceCategory,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(readAlpha)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Text(
+                    text = article.sourceTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    minLines = 3,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                    ) {
-                        Text(
-                            text = article.sourceCategory,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
                     Text(
                         text = "${Formatters.relativeTime(article.publishedAt)} · ${article.readTimeMinutes}m",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
-                    if (article.isRead) {
-                        Text(
-                            text = "· Read",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    IconButton(
+                        onClick = onBookmarkClick,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = "Save",
+                            tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                }
-
-                IconButton(
-                    onClick = onBookmarkClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (article.isBookmarked) "Remove bookmark" else "Save story",
-                        tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }
     }
 }
+
+/**
+ * 4. PINTEREST-STYLE STAGGERED MASONRY CARD — Organic varied image aspect ratios & expressive
+ * tonal typographic cards for image-less stories so the 2-column grid flows like Pinterest.
+ */
+@Composable
+fun ArticlePinterestCard(
+    article: ArticleEntity,
+    onClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val readAlpha = if (article.isRead) 0.72f else 1.0f
+    val variant = abs(article.id.toInt()) % 4
+    val hasImage = !article.imageUrl.isNullOrBlank()
+
+    // Organic Pinterest-like height rhythm (tall portrait, square, editorial 4:3, wide 16:10)
+    val imageAspectRatio = when (variant) {
+        0 -> 0.82f   // Tall Pinterest pin
+        1 -> 1.05f   // Square editorial
+        2 -> 1.32f   // Classic 4:3
+        else -> 0.92f // Slightly tall
+    }
+
+    val cardColor = if (hasImage) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        when (variant) {
+            0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+            1 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+            else -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.76f)
+        }
+    }
+
+    val primaryTextColor = if (hasImage) MaterialTheme.colorScheme.onSurface else when (variant) {
+        0 -> MaterialTheme.colorScheme.onPrimaryContainer
+        1 -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onTertiaryContainer
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (hasImage) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(imageAspectRatio)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                ) {
+                    AsyncImage(
+                        model = article.imageUrl,
+                        contentDescription = article.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+                    ) {
+                        Text(
+                            text = article.cityName ?: article.sourceCategory,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(readAlpha)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!article.sourceIconUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = article.sourceIconUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                    Text(
+                        text = article.sourceTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasImage) MaterialTheme.colorScheme.primary else primaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = article.title,
+                    style = if (!hasImage) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryTextColor,
+                    maxLines = if (variant == 0 || !hasImage) 5 else 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // Show short summary on alternating pins or text-only pins for organic masonry height
+                if (article.summary.isNotBlank() && (!hasImage || variant % 2 == 1)) {
+                    Text(
+                        text = article.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = primaryTextColor.copy(alpha = 0.8f),
+                        maxLines = if (!hasImage) 4 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${Formatters.relativeTime(article.publishedAt)} · ${article.readTimeMinutes}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primaryTextColor.copy(alpha = 0.72f),
+                        maxLines = 1
+                    )
+                    IconButton(
+                        onClick = onBookmarkClick,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = "Save",
+                            tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else primaryTextColor.copy(alpha = 0.75f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Backwards-compatible alias used by SavedScreen.
+ */
+@Composable
+fun ArticleListCard(
+    article: ArticleEntity,
+    onClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    modifier: Modifier = Modifier
+) = ArticleSmallListCard(
+    article = article,
+    onClick = onClick,
+    onBookmarkClick = onBookmarkClick,
+    modifier = modifier
+)

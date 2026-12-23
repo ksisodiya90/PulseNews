@@ -37,11 +37,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
+import com.pulsenews.app.ui.screens.CityPickerBottomSheet
 import com.pulsenews.app.ui.screens.CustomRssBottomSheet
 import com.pulsenews.app.ui.screens.NewsFeedScreen
 import com.pulsenews.app.ui.screens.SavedScreen
 import com.pulsenews.app.ui.screens.SearchFeedsBottomSheet
 import com.pulsenews.app.ui.screens.SourcesScreen
+import com.pulsenews.app.ui.screens.ThemeStudioBottomSheet
 import com.pulsenews.app.ui.viewmodel.PulseViewModel
 
 private enum class TopDestination(
@@ -67,6 +69,8 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
 
     var showSearchSheet by rememberSaveable { mutableStateOf(false) }
     var showCustomUrlSheet by rememberSaveable { mutableStateOf(false) }
+    var showThemeStudioSheet by rememberSaveable { mutableStateOf(false) }
+    var showCityPickerSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -138,12 +142,20 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     NewsFeedScreen(
                         uiState = uiState,
                         onRefresh = { viewModel.refreshAllFeeds() },
+                        onScopeSelected = viewModel::selectScope,
+                        onOpenCityPicker = { showCityPickerSheet = true },
+                        onLayoutSelected = viewModel::setFeedLayoutMode,
                         onReadFilterChange = viewModel::setReadFilter,
+                        onTimeFilterChange = viewModel::setTimeFilter,
+                        onSortOrderChange = viewModel::setSortOrder,
+                        onImagesOnlyChange = viewModel::setImagesOnlyFilter,
+                        onResetSmartFilters = viewModel::resetSmartFilters,
                         onCategorySelected = viewModel::selectCategory,
                         onClearSourceFilter = { viewModel.selectSourceFilter(null) },
                         onToggleSearch = viewModel::toggleArticleSearch,
                         onSearchQueryChange = viewModel::updateArticleSearchQuery,
                         onMarkAllRead = viewModel::markAllRead,
+                        onOpenThemeStudio = { showThemeStudioSheet = true },
                         onArticleClick = { article ->
                             viewModel.markArticleRead(article.id)
                             navController.navigate("reader/${article.id}")
@@ -191,8 +203,10 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
 
                     ArticleReaderScreen(
                         article = article,
+                        isExtractingFullArticle = articleId in uiState.extractingArticleIds,
                         fontScale = uiState.readerFontScale,
                         useSerif = uiState.readerUseSerif,
+                        onRequestExtractFull = viewModel::ensureFullArticleExtracted,
                         onBack = { navController.popBackStack() },
                         onToggleBookmark = viewModel::toggleBookmark,
                         onFontScaleChange = viewModel::setReaderFontScale,
@@ -201,6 +215,26 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 }
             }
         }
+    }
+
+    if (showThemeStudioSheet) {
+        ThemeStudioBottomSheet(
+            currentThemeMode = uiState.themeMode,
+            currentPalette = uiState.colorPalette,
+            currentLayoutMode = uiState.feedLayoutMode,
+            onThemeModeSelected = viewModel::setThemeMode,
+            onPaletteSelected = viewModel::setColorPalette,
+            onLayoutSelected = viewModel::setFeedLayoutMode,
+            onDismiss = { showThemeStudioSheet = false }
+        )
+    }
+
+    if (showCityPickerSheet) {
+        CityPickerBottomSheet(
+            selectedCity = uiState.selectedCity,
+            onSelectCity = viewModel::selectLocalCity,
+            onDismiss = { showCityPickerSheet = false }
+        )
     }
 
     if (showSearchSheet) {
@@ -223,6 +257,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
             onUrlChange = viewModel::updateCustomUrlInput,
             onTitleChange = viewModel::updateCustomTitleInput,
             onCategoryChange = viewModel::updateCustomCategoryInput,
+            onRegionChange = viewModel::updateCustomRegionInput,
             onValidate = viewModel::validateCustomRssUrl,
             onConfirmAdd = {
                 viewModel.confirmAddCustomRss {

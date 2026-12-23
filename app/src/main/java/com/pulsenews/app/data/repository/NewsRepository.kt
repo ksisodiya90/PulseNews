@@ -5,12 +5,19 @@ import com.pulsenews.app.data.local.ArticleDao
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.data.local.RssSourceDao
 import com.pulsenews.app.data.local.RssSourceEntity
+import com.pulsenews.app.data.remote.ArticleExtractor
 import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.remote.LocalCityCatalog
 import com.pulsenews.app.data.remote.RssNetworkService
+import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedHealthReport
+import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.NewsRegion
+import com.pulsenews.app.domain.model.ThemeMode
+import com.pulsenews.app.worker.FullArticleSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,14 +28,24 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 
+data class UserPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
+    val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
+    val selectedCity: String = "Bengaluru",
+    val readerFontScale: Float = 1.0f,
+    val readerUseSerif: Boolean = false
+)
+
 class NewsRepository(
-    context: Context,
+    private val appContext: Context,
     private val sourceDao: RssSourceDao,
     private val articleDao: ArticleDao,
     private val networkService: RssNetworkService,
-    private val discoveryService: FeedDiscoveryService
+    private val discoveryService: FeedDiscoveryService,
+    private val articleExtractor: ArticleExtractor
 ) {
-    private val prefs = context.getSharedPreferences("pulsenews_prefs", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences("pulsenews_prefs", Context.MODE_PRIVATE)
 
     val sourcesFlow: Flow<List<RssSourceEntity>> = sourceDao.observeAllSources()
     val articlesFlow: Flow<List<ArticleEntity>> = articleDao.observeAllArticles()
@@ -36,36 +53,120 @@ class NewsRepository(
 
     fun observeArticle(articleId: Long): Flow<ArticleEntity?> = articleDao.observeArticleById(articleId)
 
-    /**
-     * Seeds curated starter RSS feeds once on first launch so the app loads live headlines immediately.
-     */
+    // --- Persisted Preferences ---
+
+    fun loadPreferences(): UserPreferences {
+        val themeMode = runCatching {
+            ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
+        }.getOrDefault(ThemeMode.SYSTEM)
+        val palette = runCatching {
+            AppColorPalette.valueOf(prefs.getString(KEY_COLOR_PALETTE, AppColorPalette.DYNAMIC.name) ?: AppColorPalette.DYNAMIC.name)
+        }.getOrDefault(AppColorPalette.DYNAMIC)
+        val layout = runCatching {
+            FeedLayoutMode.valueOf(prefs.getString(KEY_FEED_LAYOUT, FeedLayoutMode.BIG_LIST.name) ?: FeedLayoutMode.BIG_LIST.name)
+        }.getOrDefault(FeedLayoutMode.BIG_LIST)
+        val city = prefs.getString(KEY_SELECTED_CITY, "Bengaluru") ?: "Bengaluru"
+        val fontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.45f)
+        val useSerif = prefs.getBoolean(KEY_USE_SERIF, false)
+        return UserPreferences(
+            themeMode = themeMode,
+            colorPalette = palette,
+            feedLayoutMode = layout,
+            selectedCity = city,
+            readerFontScale = fontScale,
+            readerUseSerif = useSerif
+        )
+    }
+
+    fun saveThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun saveColorPalette(palette: AppColorPalette) {
+        prefs.edit().putString(KEY_COLOR_PALETTE, palette.name).apply()
+    }
+
+    fun saveFeedLayoutMode(mode: FeedLayoutMode) {
+        prefs.edit().putString(KEY_FEED_LAYOUT, mode.name).apply()
+    }
+
+    fun saveReaderTypography(fontScale: Float, useSerif: Boolean) {
+        prefs.edit()
+            .putFloat(KEY_FONT_SCALE, fontScale)
+            .putBoolean(KEY_USE_SERIF, useSerif)
+            .apply()
+    }
+
+    // --- Seeding & Local City Feeds ---
+
     suspend fun ensureStarterSourcesSeeded(): Boolean = withContext(Dispatchers.IO) {
-        if (prefs.getBoolean(KEY_SEEDED, false)) return@withContext false
         val existing = sourceDao.getAllSources()
-        if (existing.isEmpty()) {
-            val now = System.currentTimeMillis()
-            val entities = FeedDiscoveryService.starterFeeds.mapIndexed { idx, feed ->
-                RssSourceEntity(
-                    title = feed.title,
-                    feedUrl = feed.feedUrl,
-                    siteUrl = feed.siteUrl,
-                    description = feed.description,
-                    category = feed.category,
-                    iconUrl = feed.iconUrl,
-                    healthStatus = HealthStatus.UNKNOWN.name,
-                    addedAt = now - idx * 1000L
-                )
-            }
-            sourceDao.insertAll(entities)
+        if (prefs.getBoolean(KEY_SEEDED_V2, false) && existing.isNotEmpty()) {
+            return@withContext false
         }
-        prefs.edit().putBoolean(KEY_SEEDED, true).apply()
+        val now = System.currentTimeMillis()
+        val defaultCity = loadPreferences().selectedCity
+        val initialFeeds = FeedDiscoveryService.starterFeeds + LocalCityCatalog.feedsForCity(defaultCity)
+        val entities = initialFeeds.mapIndexed { idx, feed ->
+            RssSourceEntity(
+                title = feed.title,
+                feedUrl = feed.feedUrl,
+                siteUrl = feed.siteUrl,
+                description = feed.description,
+                category = feed.category,
+                region = feed.region.name,
+                cityName = feed.cityName,
+                iconUrl = feed.iconUrl,
+                healthStatus = HealthStatus.UNKNOWN.name,
+                addedAt = now - idx * 1000L
+            )
+        }
+        sourceDao.insertAll(entities)
+        prefs.edit().putBoolean(KEY_SEEDED_V2, true).apply()
         true
     }
 
     /**
-     * Refreshes all subscribed RSS feeds concurrently (up to 4 parallel requests)
-     * and persists both new articles and fresh feed health diagnostics.
+     * Switches the active local city, subscribes to that city's verified RSS feeds,
+     * syncs fresh local headlines immediately, and schedules full-article background extraction.
      */
+    suspend fun selectLocalCity(cityName: String): Int = withContext(Dispatchers.IO) {
+        val cleanCity = cityName.trim()
+        if (cleanCity.isBlank()) return@withContext 0
+        prefs.edit().putString(KEY_SELECTED_CITY, cleanCity).apply()
+
+        sourceDao.deleteLocalSources()
+        val now = System.currentTimeMillis()
+        val cityFeeds = LocalCityCatalog.feedsForCity(cleanCity)
+        val insertedSources = cityFeeds.mapIndexedNotNull { idx, feed ->
+            val entity = RssSourceEntity(
+                title = feed.title,
+                feedUrl = feed.feedUrl,
+                siteUrl = feed.siteUrl,
+                description = feed.description,
+                category = "Local",
+                region = NewsRegion.LOCAL.name,
+                cityName = cleanCity,
+                iconUrl = feed.iconUrl,
+                healthStatus = HealthStatus.UNKNOWN.name,
+                addedAt = now - idx * 500L
+            )
+            val id = sourceDao.insert(entity)
+            if (id != -1L) entity.copy(id = id) else sourceDao.getByFeedUrl(feed.feedUrl)
+        }
+
+        val addedArticles = coroutineScope {
+            insertedSources.map { src ->
+                async(Dispatchers.IO) { refreshSingleSourceInternal(src) }
+            }.awaitAll().sum()
+        }
+
+        FullArticleSyncWorker.enqueue(appContext)
+        addedArticles
+    }
+
+    // --- Feed Syncing & Full-Article Reader Extraction ---
+
     suspend fun refreshAllFeeds(): Int = coroutineScope {
         val sources = sourceDao.getAllSources()
         if (sources.isEmpty()) return@coroutineScope 0
@@ -77,12 +178,9 @@ class NewsRepository(
                 }
             }
         }.awaitAll()
-        newCounts.sum()
-    }
-
-    suspend fun refreshSource(sourceId: Long): Int = withContext(Dispatchers.IO) {
-        val source = sourceDao.getById(sourceId) ?: return@withContext 0
-        refreshSingleSourceInternal(source)
+        val totalNew = newCounts.sum()
+        FullArticleSyncWorker.enqueue(appContext)
+        totalNew
     }
 
     private suspend fun refreshSingleSourceInternal(source: RssSourceEntity): Int {
@@ -91,17 +189,23 @@ class NewsRepository(
         var insertedCount = 0
 
         if (result.parsedFeed != null) {
-            val entities = result.parsedFeed.articles.take(40).map { parsed ->
+            val entities = result.parsedFeed.articles.take(35).map { parsed ->
+                // If the RSS feed already embeds a substantial article body (> 1200 chars), mark as fetched
+                val alreadyRich = parsed.contentText.length >= 1200
                 ArticleEntity(
                     sourceId = source.id,
                     sourceTitle = source.title,
                     sourceIconUrl = source.iconUrl ?: result.parsedFeed.iconUrl,
                     sourceCategory = source.category,
+                    sourceRegion = source.region,
+                    cityName = source.cityName,
                     guid = parsed.guid,
                     title = parsed.title,
                     link = parsed.link,
                     summary = parsed.summary,
                     contentText = parsed.contentText,
+                    fullContentText = if (alreadyRich) parsed.contentText else null,
+                    fullContentFetched = alreadyRich,
                     author = parsed.author,
                     imageUrl = parsed.imageUrl,
                     publishedAt = parsed.publishedAt,
@@ -126,6 +230,57 @@ class NewsRepository(
         )
         return insertedCount
     }
+
+    suspend fun getArticlesNeedingFullContent(limit: Int = 16): List<ArticleEntity> =
+        withContext(Dispatchers.IO) {
+            articleDao.getArticlesNeedingFullContent(limit)
+        }
+
+    /**
+     * Fetches the full webpage HTML for an article, extracts clean structured reader blocks,
+     * and caches the full article in Room for instant offline reading.
+     */
+    suspend fun extractFullArticle(articleId: Long, forceRefresh: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) {
+            val article = articleDao.getArticleById(articleId) ?: return@withContext false
+            if (article.fullContentFetched && !forceRefresh && !article.fullContentText.isNullOrBlank()) {
+                return@withContext true
+            }
+            if (article.link.isBlank()) {
+                articleDao.updateExtractedContent(
+                    articleId = articleId,
+                    fullContentText = article.contentText,
+                    readTimeMinutes = article.readTimeMinutes,
+                    fallbackImageUrl = null,
+                    fallbackAuthor = null
+                )
+                return@withContext false
+            }
+
+            val extracted = articleExtractor.extractFromUrl(article.link)
+            if (extracted != null && extracted.fullText.length > article.contentText.length * 0.85) {
+                articleDao.updateExtractedContent(
+                    articleId = articleId,
+                    fullContentText = extracted.fullText,
+                    readTimeMinutes = extracted.readTimeMinutes,
+                    fallbackImageUrl = extracted.heroImageUrl,
+                    fallbackAuthor = extracted.author
+                )
+                true
+            } else {
+                // Mark as checked so background worker doesn't loop forever on paywalled/stubborn URLs
+                articleDao.updateExtractedContent(
+                    articleId = articleId,
+                    fullContentText = article.fullContentText ?: article.contentText,
+                    readTimeMinutes = article.readTimeMinutes,
+                    fallbackImageUrl = extracted?.heroImageUrl,
+                    fallbackAuthor = extracted?.author
+                )
+                false
+            }
+        }
+
+    // --- Feed Health Center ---
 
     suspend fun checkSourceHealth(sourceId: Long): FeedHealthReport? = withContext(Dispatchers.IO) {
         val source = sourceDao.getById(sourceId) ?: return@withContext null
@@ -174,7 +329,8 @@ class NewsRepository(
     suspend fun addSourceFromValidation(
         fetchResult: FeedFetchResult,
         customTitle: String? = null,
-        category: String = "Custom"
+        category: String = "Custom",
+        region: NewsRegion = NewsRegion.INTERNATIONAL
     ): Result<RssSourceEntity> = withContext(Dispatchers.IO) {
         val parsed = fetchResult.parsedFeed
             ?: return@withContext Result.failure(
@@ -193,6 +349,7 @@ class NewsRepository(
             siteUrl = parsed.siteUrl,
             description = parsed.description,
             category = category.ifBlank { "Custom" },
+            region = region.name,
             iconUrl = parsed.iconUrl,
             healthStatus = fetchResult.healthReport.status.name,
             lastHttpCode = fetchResult.healthReport.httpCode,
@@ -208,17 +365,21 @@ class NewsRepository(
         }
 
         val saved = entity.copy(id = newId)
-        val articleEntities = parsed.articles.take(40).map { a ->
+        val articleEntities = parsed.articles.take(35).map { a ->
+            val alreadyRich = a.contentText.length >= 1200
             ArticleEntity(
                 sourceId = newId,
                 sourceTitle = saved.title,
                 sourceIconUrl = saved.iconUrl,
                 sourceCategory = saved.category,
+                sourceRegion = saved.region,
                 guid = a.guid,
                 title = a.title,
                 link = a.link,
                 summary = a.summary,
                 contentText = a.contentText,
+                fullContentText = if (alreadyRich) a.contentText else null,
+                fullContentFetched = alreadyRich,
                 author = a.author,
                 imageUrl = a.imageUrl,
                 publishedAt = a.publishedAt,
@@ -226,6 +387,7 @@ class NewsRepository(
             )
         }
         articleDao.insertIgnore(articleEntities)
+        FullArticleSyncWorker.enqueue(appContext)
         Result.success(saved)
     }
 
@@ -240,6 +402,8 @@ class NewsRepository(
             siteUrl = feed.siteUrl,
             description = feed.description,
             category = feed.category,
+            region = feed.region.name,
+            cityName = feed.cityName,
             iconUrl = feed.iconUrl,
             healthStatus = HealthStatus.UNKNOWN.name
         )
@@ -248,8 +412,8 @@ class NewsRepository(
             return@withContext Result.failure(IllegalStateException("Source already exists"))
         }
         val saved = entity.copy(id = newId)
-        // Immediately fetch articles and check health for the newly subscribed feed
         refreshSingleSourceInternal(saved)
+        FullArticleSyncWorker.enqueue(appContext)
         Result.success(sourceDao.getById(newId) ?: saved)
     }
 
@@ -274,6 +438,12 @@ class NewsRepository(
     }
 
     companion object {
-        private const val KEY_SEEDED = "starter_sources_seeded_v1"
+        private const val KEY_SEEDED_V2 = "starter_sources_seeded_v2"
+        private const val KEY_THEME_MODE = "pref_theme_mode"
+        private const val KEY_COLOR_PALETTE = "pref_color_palette"
+        private const val KEY_FEED_LAYOUT = "pref_feed_layout"
+        private const val KEY_SELECTED_CITY = "pref_selected_city"
+        private const val KEY_FONT_SCALE = "pref_font_scale"
+        private const val KEY_USE_SERIF = "pref_use_serif"
     }
 }

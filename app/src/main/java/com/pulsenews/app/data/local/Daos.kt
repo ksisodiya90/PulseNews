@@ -20,6 +20,9 @@ interface RssSourceDao {
     @Query("SELECT * FROM rss_sources WHERE feedUrl = :feedUrl LIMIT 1")
     suspend fun getByFeedUrl(feedUrl: String): RssSourceEntity?
 
+    @Query("SELECT * FROM rss_sources WHERE region = 'LOCAL'")
+    suspend fun getLocalSources(): List<RssSourceEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(source: RssSourceEntity): Long
 
@@ -50,11 +53,14 @@ interface RssSourceDao {
 
     @Query("DELETE FROM rss_sources WHERE id = :sourceId")
     suspend fun deleteById(sourceId: Long)
+
+    @Query("DELETE FROM rss_sources WHERE region = 'LOCAL'")
+    suspend fun deleteLocalSources()
 }
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY publishedAt DESC LIMIT 300")
+    @Query("SELECT * FROM articles ORDER BY publishedAt DESC LIMIT 400")
     fun observeAllArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isBookmarked = 1 ORDER BY publishedAt DESC")
@@ -63,8 +69,33 @@ interface ArticleDao {
     @Query("SELECT * FROM articles WHERE id = :articleId LIMIT 1")
     fun observeArticleById(articleId: Long): Flow<ArticleEntity?>
 
+    @Query("SELECT * FROM articles WHERE id = :articleId LIMIT 1")
+    suspend fun getArticleById(articleId: Long): ArticleEntity?
+
+    @Query("SELECT * FROM articles WHERE fullContentFetched = 0 AND link != '' ORDER BY publishedAt DESC LIMIT :limit")
+    suspend fun getArticlesNeedingFullContent(limit: Int): List<ArticleEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(articles: List<ArticleEntity>): List<Long>
+
+    @Query(
+        """
+        UPDATE articles
+        SET fullContentText = :fullContentText,
+            fullContentFetched = 1,
+            readTimeMinutes = :readTimeMinutes,
+            imageUrl = COALESCE(imageUrl, :fallbackImageUrl),
+            author = COALESCE(author, :fallbackAuthor)
+        WHERE id = :articleId
+        """
+    )
+    suspend fun updateExtractedContent(
+        articleId: Long,
+        fullContentText: String?,
+        readTimeMinutes: Int,
+        fallbackImageUrl: String?,
+        fallbackAuthor: String?
+    )
 
     @Query("UPDATE articles SET isRead = :isRead WHERE id = :articleId")
     suspend fun setRead(articleId: Long, isRead: Boolean)

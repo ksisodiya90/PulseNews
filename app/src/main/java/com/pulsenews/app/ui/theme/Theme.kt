@@ -1,5 +1,6 @@
 package com.pulsenews.app.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,17 +16,36 @@ import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.ThemeMode
 
-// Curated Google Editorial Expressive Fallback Palette (Cobalt Primary + Terracotta Tertiary)
-private val ExpressiveLightColors: ColorScheme = expressiveLightColorScheme().copy(
+data class PalettePreviewColors(
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color
+)
+
+fun palettePreview(palette: AppColorPalette): PalettePreviewColors = when (palette) {
+    AppColorPalette.DYNAMIC -> PalettePreviewColors(Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05))
+    AppColorPalette.COBALT -> PalettePreviewColors(Color(0xFF1A56DB), Color(0xFF475C7A), Color(0xFFC2410C))
+    AppColorPalette.CRIMSON -> PalettePreviewColors(Color(0xFFB91C1C), Color(0xFF7C4A52), Color(0xFFD97706))
+    AppColorPalette.EMERALD -> PalettePreviewColors(Color(0xFF047857), Color(0xFF3E6359), Color(0xFF0284C7))
+    AppColorPalette.APRICOT -> PalettePreviewColors(Color(0xFFC2410C), Color(0xFF7A5643), Color(0xFF0D9488))
+    AppColorPalette.IRIS -> PalettePreviewColors(Color(0xFF6D28D9), Color(0xFF5D5378), Color(0xFFDB2777))
+}
+
+private fun cobaltLight() = expressiveLightColorScheme().copy(
     primary = Color(0xFF1A56DB),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFDBE7FF),
@@ -38,22 +58,18 @@ private val ExpressiveLightColors: ColorScheme = expressiveLightColorScheme().co
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFDFD1),
     onTertiaryContainer = Color(0xFF6B2000),
-    background = Color(0xFFF9FAFD),
-    onBackground = Color(0xFF191C22),
-    surface = Color(0xFFF9FAFD),
-    onSurface = Color(0xFF191C22),
-    surfaceVariant = Color(0xFFE1E6F2),
-    onSurfaceVariant = Color(0xFF444B5A),
+    background = Color(0xFFF8FAFE),
+    onBackground = Color(0xFF181C23),
+    surface = Color(0xFFF8FAFE),
+    onSurface = Color(0xFF181C23),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF3F6FC),
-    surfaceContainer = Color(0xFFEDF1FA),
-    surfaceContainerHigh = Color(0xFFE7ECF7),
-    surfaceContainerHighest = Color(0xFFE0E6F3),
-    outline = Color(0xFF747C8D),
-    outlineVariant = Color(0xFFC5CCD9)
+    surfaceContainerLow = Color(0xFFF1F5FC),
+    surfaceContainer = Color(0xFFEBEEF8),
+    surfaceContainerHigh = Color(0xFFE4E9F5),
+    surfaceContainerHighest = Color(0xFFDCE3F2)
 )
 
-private val ExpressiveDarkColors: ColorScheme = darkColorScheme(
+private fun cobaltDark() = darkColorScheme(
     primary = Color(0xFFAEC6FF),
     onPrimary = Color(0xFF002D6F),
     primaryContainer = Color(0xFF0E42A8),
@@ -66,19 +82,219 @@ private val ExpressiveDarkColors: ColorScheme = darkColorScheme(
     onTertiary = Color(0xFF5D1900),
     tertiaryContainer = Color(0xFF8C2D05),
     onTertiaryContainer = Color(0xFFFFDFD1),
-    background = Color(0xFF101319),
+    background = Color(0xFF10131A),
     onBackground = Color(0xFFE3E7F0),
-    surface = Color(0xFF101319),
+    surface = Color(0xFF10131A),
     onSurface = Color(0xFFE3E7F0),
-    surfaceVariant = Color(0xFF434A59),
-    onSurfaceVariant = Color(0xFFC4CBD9),
     surfaceContainerLowest = Color(0xFF0B0E14),
     surfaceContainerLow = Color(0xFF181C24),
-    surfaceContainer = Color(0xFF1D222B),
-    surfaceContainerHigh = Color(0xFF272C36),
-    surfaceContainerHighest = Color(0xFF323844),
-    outline = Color(0xFF8D95A6),
-    outlineVariant = Color(0xFF434A59)
+    surfaceContainer = Color(0xFF1D222C),
+    surfaceContainerHigh = Color(0xFF272C37),
+    surfaceContainerHighest = Color(0xFF323845)
+)
+
+private fun crimsonLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFFB91C1C),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDAD6),
+    onPrimaryContainer = Color(0xFF690005),
+    secondary = Color(0xFF775654),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFDAD6),
+    onSecondaryContainer = Color(0xFF4C2F2E),
+    tertiary = Color(0xFF9A5B13),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDDB7),
+    onTertiaryContainer = Color(0xFF532D00),
+    background = Color(0xFFFFF8F7),
+    onBackground = Color(0xFF221919),
+    surface = Color(0xFFFFF8F7),
+    onSurface = Color(0xFF221919),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFCF1F0),
+    surfaceContainer = Color(0xFFF7EAE8),
+    surfaceContainerHigh = Color(0xFFF1E3E1),
+    surfaceContainerHighest = Color(0xFFEBDCD9)
+)
+
+private fun crimsonDark() = darkColorScheme(
+    primary = Color(0xFFFFB4AB),
+    onPrimary = Color(0xFF690005),
+    primaryContainer = Color(0xFF93000A),
+    onPrimaryContainer = Color(0xFFFFDAD6),
+    secondary = Color(0xFFE7BDB8),
+    onSecondary = Color(0xFF442927),
+    secondaryContainer = Color(0xFF5D3F3D),
+    onSecondaryContainer = Color(0xFFFFDAD6),
+    tertiary = Color(0xFFFFB96E),
+    onTertiary = Color(0xFF4B2800),
+    tertiaryContainer = Color(0xFF6E3D00),
+    onTertiaryContainer = Color(0xFFFFDDB7),
+    background = Color(0xFF181212),
+    onBackground = Color(0xFFF0DEDD),
+    surface = Color(0xFF181212),
+    onSurface = Color(0xFFF0DEDD),
+    surfaceContainerLowest = Color(0xFF120D0D),
+    surfaceContainerLow = Color(0xFF211A19),
+    surfaceContainer = Color(0xFF261E1D),
+    surfaceContainerHigh = Color(0xFF302827),
+    surfaceContainerHighest = Color(0xFF3C3231)
+)
+
+private fun emeraldLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF047857),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFA7F3D0),
+    onPrimaryContainer = Color(0xFF003826),
+    secondary = Color(0xFF476359),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCDE9DD),
+    onSecondaryContainer = Color(0xFF1F3B31),
+    tertiary = Color(0xFF0369A1),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCAE6FF),
+    onTertiaryContainer = Color(0xFF003452),
+    background = Color(0xFFF6FBF8),
+    onBackground = Color(0xFF171D1A),
+    surface = Color(0xFFF6FBF8),
+    onSurface = Color(0xFF171D1A),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEEF6F2),
+    surfaceContainer = Color(0xFFE7F0EC),
+    surfaceContainerHigh = Color(0xFFE0EAE5),
+    surfaceContainerHighest = Color(0xFFD8E4DF)
+)
+
+private fun emeraldDark() = darkColorScheme(
+    primary = Color(0xFF6EE7B7),
+    onPrimary = Color(0xFF003826),
+    primaryContainer = Color(0xFF005139),
+    onPrimaryContainer = Color(0xFFA7F3D0),
+    secondary = Color(0xFFB1CCC1),
+    onSecondary = Color(0xFF1D352C),
+    secondaryContainer = Color(0xFF334C42),
+    onSecondaryContainer = Color(0xFFCDE9DD),
+    tertiary = Color(0xFF8ECDFF),
+    onTertiary = Color(0xFF003452),
+    tertiaryContainer = Color(0xFF004B74),
+    onTertiaryContainer = Color(0xFFCAE6FF),
+    background = Color(0xFF0F1512),
+    onBackground = Color(0xFFDEE4E0),
+    surface = Color(0xFF0F1512),
+    onSurface = Color(0xFFDEE4E0),
+    surfaceContainerLowest = Color(0xFF0A100D),
+    surfaceContainerLow = Color(0xFF171D1A),
+    surfaceContainer = Color(0xFF1C231F),
+    surfaceContainerHigh = Color(0xFF262E29),
+    surfaceContainerHighest = Color(0xFF313934)
+)
+
+private fun apricotLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFFC2410C),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDBCC),
+    onPrimaryContainer = Color(0xFF661E00),
+    secondary = Color(0xFF765749),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFDBCC),
+    onSecondaryContainer = Color(0xFF4A2F23),
+    tertiary = Color(0xFF0F766E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF003833),
+    background = Color(0xFFFFF8F5),
+    onBackground = Color(0xFF221A16),
+    surface = Color(0xFFFFF8F5),
+    onSurface = Color(0xFF221A16),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFCF1EC),
+    surfaceContainer = Color(0xFFF6EAE4),
+    surfaceContainerHigh = Color(0xFFF0E3DC),
+    surfaceContainerHighest = Color(0xFFEADBD4)
+)
+
+private fun apricotDark() = darkColorScheme(
+    primary = Color(0xFFFFB595),
+    onPrimary = Color(0xFF5D1900),
+    primaryContainer = Color(0xFF862A00),
+    onPrimaryContainer = Color(0xFFFFDBCC),
+    secondary = Color(0xFFE6BEAC),
+    onSecondary = Color(0xFF432A1F),
+    secondaryContainer = Color(0xFF5C4033),
+    onSecondaryContainer = Color(0xFFFFDBCC),
+    tertiary = Color(0xFF7CE2D6),
+    onTertiary = Color(0xFF003732),
+    tertiaryContainer = Color(0xFF005049),
+    onTertiaryContainer = Color(0xFFCCFBF1),
+    background = Color(0xFF19120F),
+    onBackground = Color(0xFFF0DFD8),
+    surface = Color(0xFF19120F),
+    onSurface = Color(0xFFF0DFD8),
+    surfaceContainerLowest = Color(0xFF120D0A),
+    surfaceContainerLow = Color(0xFF221A16),
+    surfaceContainer = Color(0xFF271E1A),
+    surfaceContainerHigh = Color(0xFF322824),
+    surfaceContainerHighest = Color(0xFF3E332E)
+)
+
+private fun irisLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF6D28D9),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEDE9FE),
+    onPrimaryContainer = Color(0xFF3B0764),
+    secondary = Color(0xFF615975),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE7DFFC),
+    onSecondaryContainer = Color(0xFF302745),
+    tertiary = Color(0xFFBE185D),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFCE7F3),
+    onTertiaryContainer = Color(0xFF5E0B2D),
+    background = Color(0xFFFAF8FF),
+    onBackground = Color(0xFF1C1B22),
+    surface = Color(0xFFFAF8FF),
+    onSurface = Color(0xFF1C1B22),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF4F1FC),
+    surfaceContainer = Color(0xFFEEEAF7),
+    surfaceContainerHigh = Color(0xFFE7E2F2),
+    surfaceContainerHighest = Color(0xFFE0DAEC)
+)
+
+private fun irisDark() = darkColorScheme(
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEDE9FE),
+    secondary = Color(0xFFCBC2DF),
+    onSecondary = Color(0xFF322C45),
+    secondaryContainer = Color(0xFF49425D),
+    onSecondaryContainer = Color(0xFFE7DFFC),
+    tertiary = Color(0xFFFFB0CE),
+    onTertiary = Color(0xFF5D1132),
+    tertiaryContainer = Color(0xFF83224A),
+    onTertiaryContainer = Color(0xFFFCE7F3),
+    background = Color(0xFF13111A),
+    onBackground = Color(0xFFE6E1ED),
+    surface = Color(0xFF13111A),
+    onSurface = Color(0xFFE6E1ED),
+    surfaceContainerLowest = Color(0xFF0E0C14),
+    surfaceContainerLow = Color(0xFF1C1A23),
+    surfaceContainer = Color(0xFF211F29),
+    surfaceContainerHigh = Color(0xFF2C2934),
+    surfaceContainerHighest = Color(0xFF373440)
+)
+
+private fun ColorScheme.toAmoledBlack(): ColorScheme = copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceDim = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0B0E),
+    surfaceContainer = Color(0xFF111318),
+    surfaceContainerHigh = Color(0xFF171A21),
+    surfaceContainerHighest = Color(0xFF20242E),
+    outlineVariant = Color(0xFF272B35)
 )
 
 @Immutable
@@ -123,7 +339,7 @@ private val DarkHealthColors = SemanticHealthColors(
     errorContainer = Color(0xFF7F1D1D),
     onErrorContainer = Color(0xFFFEE2E2),
     unknown = Color(0xFF9CA3AF),
-    unknownContainer = Color(0xFF2C3340),
+    unknownContainer = Color(0xFF262C37),
     onUnknownContainer = Color(0xFFE5E7EB)
 )
 
@@ -132,31 +348,31 @@ val LocalHealthColors = staticCompositionLocalOf { LightHealthColors }
 private val PulseTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.5).sp
+        fontWeight = FontWeight.Black,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.6).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.4).sp
+        fontSize = 31.sp,
+        lineHeight = 37.sp,
+        letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 25.sp,
+        lineHeight = 31.sp,
+        letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.15).sp
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -176,14 +392,14 @@ private val PulseTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 19.sp,
         letterSpacing = 0.1.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
+        lineHeight = 25.sp,
         letterSpacing = 0.15.sp
     ),
     bodyMedium = TextStyle(
@@ -216,7 +432,7 @@ private val PulseTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.4.sp
@@ -224,29 +440,58 @@ private val PulseTypography = Typography(
 )
 
 private val PulseShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(34.dp)
 )
 
 @Composable
 fun PulseNewsTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
     content: @Composable () -> Unit
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
+    }
+    val useAmoled = themeMode == ThemeMode.AMOLED
+
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val baseScheme = when (colorPalette) {
+        AppColorPalette.DYNAMIC -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            } else {
+                if (useDark) cobaltDark() else cobaltLight()
+            }
         }
-        darkTheme -> ExpressiveDarkColors
-        else -> ExpressiveLightColors
+        AppColorPalette.COBALT -> if (useDark) cobaltDark() else cobaltLight()
+        AppColorPalette.CRIMSON -> if (useDark) crimsonDark() else crimsonLight()
+        AppColorPalette.EMERALD -> if (useDark) emeraldDark() else emeraldLight()
+        AppColorPalette.APRICOT -> if (useDark) apricotDark() else apricotLight()
+        AppColorPalette.IRIS -> if (useDark) irisDark() else irisLight()
     }
 
-    val healthColors = if (darkTheme) DarkHealthColors else LightHealthColors
+    val colorScheme = if (useAmoled) baseScheme.toAmoledBlack() else baseScheme
+    val healthColors = if (useDark) DarkHealthColors else LightHealthColors
+
+    // Keep system status/nav bar icon contrast aligned with chosen Light/Dark/AMOLED mode
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !useDark
+                controller.isAppearanceLightNavigationBars = !useDark
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalHealthColors provides healthColors) {
         MaterialExpressiveTheme(

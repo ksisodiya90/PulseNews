@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.NewsRegion
 
 @Entity(
     tableName = "rss_sources",
@@ -18,6 +19,8 @@ data class RssSourceEntity(
     val siteUrl: String = "",
     val description: String = "",
     val category: String = "General",
+    val region: String = NewsRegion.INTERNATIONAL.name,
+    val cityName: String? = null,
     val iconUrl: String? = null,
     val healthStatus: String = HealthStatus.UNKNOWN.name,
     val lastHttpCode: Int? = null,
@@ -29,6 +32,9 @@ data class RssSourceEntity(
 ) {
     val healthEnum: HealthStatus
         get() = runCatching { HealthStatus.valueOf(healthStatus) }.getOrDefault(HealthStatus.UNKNOWN)
+
+    val regionEnum: NewsRegion
+        get() = runCatching { NewsRegion.valueOf(region) }.getOrDefault(NewsRegion.INTERNATIONAL)
 }
 
 @Entity(
@@ -44,6 +50,7 @@ data class RssSourceEntity(
     indices = [
         Index(value = ["sourceId"]),
         Index(value = ["publishedAt"]),
+        Index(value = ["sourceRegion"]),
         Index(value = ["sourceId", "guid"], unique = true)
     ]
 )
@@ -54,15 +61,25 @@ data class ArticleEntity(
     val sourceTitle: String,
     val sourceIconUrl: String?,
     val sourceCategory: String,
+    val sourceRegion: String = NewsRegion.INTERNATIONAL.name,
+    val cityName: String? = null,
     val guid: String,
     val title: String,
     val link: String,
     val summary: String,
     val contentText: String,
+    val fullContentText: String? = null,
+    val fullContentFetched: Boolean = false,
     val author: String?,
     val imageUrl: String?,
     val publishedAt: Long,
     val readTimeMinutes: Int,
     val isRead: Boolean = false,
     val isBookmarked: Boolean = false
-)
+) {
+    val regionEnum: NewsRegion
+        get() = runCatching { NewsRegion.valueOf(sourceRegion) }.getOrDefault(NewsRegion.INTERNATIONAL)
+
+    val readableBody: String
+        get() = fullContentText?.takeIf { it.length > contentText.length } ?: contentText
+}

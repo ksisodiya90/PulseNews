@@ -1,6 +1,7 @@
 package com.pulsenews.app.data.remote
 
 import com.pulsenews.app.domain.model.DiscoveredFeed
+import com.pulsenews.app.domain.model.NewsRegion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -10,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * Provides RSS source discovery via:
- * 1. Curated built-in editorial catalog (instant, works offline too)
+ * 1. Curated built-in editorial catalog across India, International, Tech, Science, Business, Design, Sports
  * 2. Live online feed search via Feedly Search API
  * 3. Direct website <link rel="alternate"> RSS/Atom auto-discovery when searching a domain
  */
@@ -19,21 +20,61 @@ class FeedDiscoveryService(
 ) {
     companion object {
         val starterFeeds: List<DiscoveredFeed> = listOf(
+            // India National Starter Sources
+            DiscoveredFeed(
+                title = "The Hindu — National",
+                feedUrl = "https://www.thehindu.com/news/national/feeder/default.rss",
+                siteUrl = "https://www.thehindu.com",
+                description = "In-depth journalism, policy, and national news coverage from India.",
+                category = "India",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=thehindu.com"
+            ),
+            DiscoveredFeed(
+                title = "Times of India — India",
+                feedUrl = "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+                siteUrl = "https://timesofindia.indiatimes.com/india",
+                description = "Breaking headlines and top stories from across India.",
+                category = "India",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=timesofindia.indiatimes.com"
+            ),
+            DiscoveredFeed(
+                title = "NDTV India News",
+                feedUrl = "https://feeds.feedburner.com/ndtvnews-india-news",
+                siteUrl = "https://www.ndtv.com/india",
+                description = "Live Indian news, politics, economy, and top developments.",
+                category = "India",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=ndtv.com"
+            ),
+            // International Starter Sources
+            DiscoveredFeed(
+                title = "BBC World News",
+                feedUrl = "https://feeds.bbci.co.uk/news/world/rss.xml",
+                siteUrl = "https://www.bbc.com/news/world",
+                description = "Breaking global headlines and international journalism from BBC News.",
+                category = "World",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=bbc.co.uk"
+            ),
+            DiscoveredFeed(
+                title = "The Guardian World",
+                feedUrl = "https://www.theguardian.com/world/rss",
+                siteUrl = "https://www.theguardian.com/world",
+                description = "Global journalism, investigative reporting, and live international coverage.",
+                category = "World",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=theguardian.com"
+            ),
             DiscoveredFeed(
                 title = "The Keyword (Google)",
                 feedUrl = "https://blog.google/rss/",
                 siteUrl = "https://blog.google",
                 description = "Official stories, AI breakthroughs, and product updates from Google.",
                 category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=blog.google"
-            ),
-            DiscoveredFeed(
-                title = "Android Developers Blog",
-                feedUrl = "https://android-developers.googleblog.com/feeds/posts/default?alt=rss",
-                siteUrl = "https://android-developers.googleblog.com",
-                description = "The latest Android, Jetpack Compose, and Material Design engineering news.",
-                category = "Tech",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=developer.android.com"
             ),
             DiscoveredFeed(
                 title = "The Verge",
@@ -41,6 +82,7 @@ class FeedDiscoveryService(
                 siteUrl = "https://www.theverge.com",
                 description = "Technology, science, gadgets, and digital culture reporting.",
                 category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=theverge.com"
             ),
             DiscoveredFeed(
@@ -49,15 +91,8 @@ class FeedDiscoveryService(
                 siteUrl = "https://arstechnica.com",
                 description = "Deep-dive technology journalism, policy, science, and engineering.",
                 category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=arstechnica.com"
-            ),
-            DiscoveredFeed(
-                title = "BBC World News",
-                feedUrl = "https://feeds.bbci.co.uk/news/world/rss.xml",
-                siteUrl = "https://www.bbc.com/news/world",
-                description = "Breaking global headlines and international journalism from BBC News.",
-                category = "World",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=bbc.co.uk"
             ),
             DiscoveredFeed(
                 title = "NASA Breaking News",
@@ -65,35 +100,94 @@ class FeedDiscoveryService(
                 siteUrl = "https://www.nasa.gov",
                 description = "Space missions, astronomy discoveries, and Earth science from NASA.",
                 category = "Science",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=nasa.gov"
             )
         )
 
         val curatedCatalog: List<DiscoveredFeed> = starterFeeds + listOf(
-            // Tech & AI
+            // More India Feeds
+            DiscoveredFeed(
+                title = "Livemint — Technology",
+                feedUrl = "https://www.livemint.com/rss/technology",
+                siteUrl = "https://www.livemint.com",
+                description = "Business, startups, fintech, and tech reporting from India.",
+                category = "India",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=livemint.com"
+            ),
+            DiscoveredFeed(
+                title = "Livemint — Markets & Economy",
+                feedUrl = "https://www.livemint.com/rss/markets",
+                siteUrl = "https://www.livemint.com/market",
+                description = "Sensex, Nifty, corporate earnings, and Indian financial markets.",
+                category = "Business",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=livemint.com"
+            ),
+            DiscoveredFeed(
+                title = "The Hindu — Business",
+                feedUrl = "https://www.thehindu.com/business/feeder/default.rss",
+                siteUrl = "https://www.thehindu.com/business",
+                description = "Indian economy, industry, startups, and policy reporting.",
+                category = "Business",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=thehindu.com"
+            ),
+            DiscoveredFeed(
+                title = "ESPNcricinfo",
+                feedUrl = "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
+                siteUrl = "https://www.espncricinfo.com",
+                description = "Cricket news, live match reports, IPL, and international series analysis.",
+                category = "Sports",
+                region = NewsRegion.INDIA,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=espncricinfo.com"
+            ),
+            // More International & Global Feeds
+            DiscoveredFeed(
+                title = "Al Jazeera World",
+                feedUrl = "https://www.aljazeera.com/xml/rss/all.xml",
+                siteUrl = "https://www.aljazeera.com",
+                description = "Breaking world news, geopolitical analysis, and global features.",
+                category = "World",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=aljazeera.com"
+            ),
+            DiscoveredFeed(
+                title = "NDTV World News",
+                feedUrl = "https://feeds.feedburner.com/ndtvnews-world-news",
+                siteUrl = "https://www.ndtv.com/world-news",
+                description = "International news and world affairs coverage.",
+                category = "World",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=ndtv.com"
+            ),
+            DiscoveredFeed(
+                title = "NPR News",
+                feedUrl = "https://feeds.npr.org/1001/rss.xml",
+                siteUrl = "https://www.npr.org",
+                description = "Independent world news, analysis, and storytelling.",
+                category = "World",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=npr.org"
+            ),
+            DiscoveredFeed(
+                title = "Android Developers Blog",
+                feedUrl = "https://android-developers.googleblog.com/feeds/posts/default?alt=rss",
+                siteUrl = "https://android-developers.googleblog.com",
+                description = "The latest Android, Jetpack Compose, and Material Design engineering news.",
+                category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=developer.android.com"
+            ),
             DiscoveredFeed(
                 title = "TechCrunch",
                 feedUrl = "https://techcrunch.com/feed/",
                 siteUrl = "https://techcrunch.com",
-                description = "Startup news, venture capital, AI, and emerging Silicon Valley technology.",
+                description = "Startup news, venture capital, AI, and emerging technology.",
                 category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=techcrunch.com"
-            ),
-            DiscoveredFeed(
-                title = "Hacker News Frontpage",
-                feedUrl = "https://hnrss.org/frontpage",
-                siteUrl = "https://news.ycombinator.com",
-                description = "Top engineering discussions and stories curated by the Hacker News community.",
-                category = "Tech",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=news.ycombinator.com"
-            ),
-            DiscoveredFeed(
-                title = "WIRED",
-                feedUrl = "https://www.wired.com/feed/rss",
-                siteUrl = "https://www.wired.com",
-                description = "How emerging technology is changing culture, business, and science.",
-                category = "Tech",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=wired.com"
             ),
             DiscoveredFeed(
                 title = "9to5Google",
@@ -101,65 +195,26 @@ class FeedDiscoveryService(
                 siteUrl = "https://9to5google.com",
                 description = "Breaking coverage of Android, Pixel, Chrome, Workspace, and Google AI.",
                 category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=9to5google.com"
             ),
             DiscoveredFeed(
-                title = "MIT Technology Review",
-                feedUrl = "https://www.technologyreview.com/feed/",
-                siteUrl = "https://www.technologyreview.com",
-                description = "Authoritative reporting on AI, biotech, climate tech, and computing.",
+                title = "WIRED",
+                feedUrl = "https://www.wired.com/feed/rss",
+                siteUrl = "https://www.wired.com",
+                description = "How emerging technology is changing culture, business, and science.",
                 category = "Tech",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=technologyreview.com"
-            ),
-            // World & India
-            DiscoveredFeed(
-                title = "NPR News",
-                feedUrl = "https://feeds.npr.org/1001/rss.xml",
-                siteUrl = "https://www.npr.org",
-                description = "Independent world and national news, analysis, and features.",
-                category = "World",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=npr.org"
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=wired.com"
             ),
             DiscoveredFeed(
-                title = "The Guardian World",
-                feedUrl = "https://www.theguardian.com/world/rss",
-                siteUrl = "https://www.theguardian.com/world",
-                description = "Global journalism, investigative reporting, and live world updates.",
-                category = "World",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=theguardian.com"
-            ),
-            DiscoveredFeed(
-                title = "The Hindu — National",
-                feedUrl = "https://www.thehindu.com/news/national/feeder/default.rss",
-                siteUrl = "https://www.thehindu.com",
-                description = "In-depth journalism and national news coverage from India.",
-                category = "India",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=thehindu.com"
-            ),
-            DiscoveredFeed(
-                title = "Indian Express — Top Stories",
-                feedUrl = "https://indianexpress.com/feed/",
-                siteUrl = "https://indianexpress.com",
-                description = "Breaking Indian news, policy, economy, and explainers.",
-                category = "India",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=indianexpress.com"
-            ),
-            DiscoveredFeed(
-                title = "Livemint — Technology",
-                feedUrl = "https://www.livemint.com/rss/technology",
-                siteUrl = "https://www.livemint.com",
-                description = "Business, startups, fintech, and tech reporting from India.",
-                category = "India",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=livemint.com"
-            ),
-            // Science
-            DiscoveredFeed(
-                title = "ScienceDaily Top News",
-                feedUrl = "https://www.sciencedaily.com/rss/top/science.xml",
-                siteUrl = "https://www.sciencedaily.com",
-                description = "Latest peer-reviewed research discoveries in physics, health, and AI.",
-                category = "Science",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=sciencedaily.com"
+                title = "Hacker News Frontpage",
+                feedUrl = "https://hnrss.org/frontpage",
+                siteUrl = "https://news.ycombinator.com",
+                description = "Top engineering discussions and stories from Hacker News.",
+                category = "Tech",
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=news.ycombinator.com"
             ),
             DiscoveredFeed(
                 title = "Quanta Magazine",
@@ -167,24 +222,17 @@ class FeedDiscoveryService(
                 siteUrl = "https://www.quantamagazine.org",
                 description = "Illuminating journalism on math, physics, biology, and computer science.",
                 category = "Science",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=quantamagazine.org"
             ),
             DiscoveredFeed(
-                title = "Nature News",
-                feedUrl = "https://www.nature.com/nature.rss",
-                siteUrl = "https://www.nature.com",
-                description = "International weekly journal of science news and research highlights.",
+                title = "ScienceDaily Top News",
+                feedUrl = "https://www.sciencedaily.com/rss/top/science.xml",
+                siteUrl = "https://www.sciencedaily.com",
+                description = "Latest peer-reviewed research discoveries in physics, health, and AI.",
                 category = "Science",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=nature.com"
-            ),
-            // Business & Design & Sports
-            DiscoveredFeed(
-                title = "CNBC Top News",
-                feedUrl = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
-                siteUrl = "https://www.cnbc.com",
-                description = "Global financial markets, business strategy, and economic updates.",
-                category = "Business",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=cnbc.com"
+                region = NewsRegion.INTERNATIONAL,
+                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=sciencedaily.com"
             ),
             DiscoveredFeed(
                 title = "Smashing Magazine",
@@ -192,15 +240,8 @@ class FeedDiscoveryService(
                 siteUrl = "https://www.smashingmagazine.com",
                 description = "Practical UX, UI design systems, accessibility, and frontend craft.",
                 category = "Design",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=smashingmagazine.com"
-            ),
-            DiscoveredFeed(
-                title = "Material Design Blog",
-                feedUrl = "https://medium.com/feed/google-design",
-                siteUrl = "https://design.google",
-                description = "Design stories, typography, motion, and Material Design craft from Google.",
-                category = "Design",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=design.google"
             ),
             DiscoveredFeed(
                 title = "ESPN Top Headlines",
@@ -208,22 +249,12 @@ class FeedDiscoveryService(
                 siteUrl = "https://www.espn.com",
                 description = "Breaking global sports headlines, scores, and commentary.",
                 category = "Sports",
+                region = NewsRegion.INTERNATIONAL,
                 iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=espn.com"
-            ),
-            DiscoveredFeed(
-                title = "ESPNcricinfo",
-                feedUrl = "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
-                siteUrl = "https://www.espncricinfo.com",
-                description = "Cricket news, live match reports, and international series analysis.",
-                category = "Sports",
-                iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=espncricinfo.com"
             )
         )
     }
 
-    /**
-     * Searches curated feeds + live Feedly feed directory + direct domain RSS auto-discovery.
-     */
     suspend fun searchFeeds(query: String): List<DiscoveredFeed> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext curatedCatalog
@@ -238,7 +269,6 @@ class FeedDiscoveryService(
             }
         }
 
-        // 1. Local curated catalog matches first (instant)
         curatedCatalog.filter {
             it.title.contains(trimmed, ignoreCase = true) ||
                 it.category.contains(trimmed, ignoreCase = true) ||
@@ -246,12 +276,10 @@ class FeedDiscoveryService(
                 it.feedUrl.contains(trimmed, ignoreCase = true)
         }.forEach(::addUnique)
 
-        // 2. If query looks like a domain/URL, run direct HTML <link rel="alternate"> auto-discovery
         if (looksLikeDomainOrUrl(trimmed)) {
             discoverFromDomain(trimmed).forEach(::addUnique)
         }
 
-        // 3. Live online RSS search via Feedly public directory endpoint
         searchOnlineDirectory(trimmed).forEach(::addUnique)
 
         results
@@ -266,7 +294,7 @@ class FeedDiscoveryService(
 
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "PulseNews/1.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/2.0 (Android RSS Reader)")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -303,6 +331,9 @@ class FeedDiscoveryService(
             } else {
                 "Web"
             }
+            val inferredRegion = if (
+                title.contains("India", true) || feedUrl.contains(".in/", true) || category.equals("India", true)
+            ) NewsRegion.INDIA else NewsRegion.INTERNATIONAL
             val subscribers = obj.optInt("subscribers", -1).takeIf { it >= 0 }
 
             out.add(
@@ -312,6 +343,7 @@ class FeedDiscoveryService(
                     siteUrl = website,
                     description = description,
                     category = category,
+                    region = inferredRegion,
                     iconUrl = iconUrl,
                     subscriberCount = subscribers,
                     isFromOnlineSearch = true
@@ -326,13 +358,12 @@ class FeedDiscoveryService(
             val normalized = RssNetworkService.normalizeUrl(domainOrUrl)
             val request = Request.Builder()
                 .url(normalized)
-                .header("User-Agent", "PulseNews/1.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/2.0 (Android RSS Reader)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
                 val finalUrl = response.request.url.toString()
                 val body = response.body?.string().orEmpty()
-                // If the URL itself is already an RSS/Atom feed
                 val parsed = RssParser.parse(body, finalUrl)
                 if (parsed != null) {
                     return listOf(
@@ -342,12 +373,12 @@ class FeedDiscoveryService(
                             siteUrl = parsed.siteUrl,
                             description = parsed.description,
                             category = "Custom",
+                            region = inferRegionFromUrl(finalUrl),
                             iconUrl = parsed.iconUrl,
                             isFromOnlineSearch = true
                         )
                     )
                 }
-                // Otherwise inspect HTML <link rel="alternate"> tags
                 RssParser.discoverFeedLinksFromHtml(body, finalUrl).map { (title, href) ->
                     DiscoveredFeed(
                         title = title,
@@ -355,12 +386,22 @@ class FeedDiscoveryService(
                         siteUrl = finalUrl,
                         description = "Auto-discovered RSS/Atom feed from ${RssParser.hostLabel(finalUrl)}",
                         category = "Discovered",
+                        region = inferRegionFromUrl(href),
                         iconUrl = RssParser.faviconUrl(finalUrl),
                         isFromOnlineSearch = true
                     )
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun inferRegionFromUrl(url: String): NewsRegion {
+        val lower = url.lowercase()
+        return if (lower.contains(".in/") || lower.contains("india") || lower.contains("hindu") || lower.contains("ndtv") || lower.contains("livemint")) {
+            NewsRegion.INDIA
+        } else {
+            NewsRegion.INTERNATIONAL
+        }
     }
 
     private fun looksLikeDomainOrUrl(input: String): Boolean {
