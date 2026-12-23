@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -40,7 +44,9 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
@@ -53,25 +59,24 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TonalToggleButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -86,7 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.domain.model.FeedLayoutMode
@@ -95,6 +99,9 @@ import com.pulsenews.app.ui.components.ArticleGridCard
 import com.pulsenews.app.ui.components.ArticlePinterestCard
 import com.pulsenews.app.ui.components.ArticleSmallListCard
 import com.pulsenews.app.ui.components.ExpressiveEmptyState
+import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
+import com.pulsenews.app.ui.components.HeaderPillIconButton
+import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
 import com.pulsenews.app.ui.viewmodel.ArticleSortOrder
@@ -105,6 +112,7 @@ import com.pulsenews.app.ui.viewmodel.PulseUiState
 @Composable
 fun NewsFeedScreen(
     uiState: PulseUiState,
+    chromeController: ScrollChromeController,
     onRefresh: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
@@ -116,7 +124,6 @@ fun NewsFeedScreen(
     onResetSmartFilters: () -> Unit,
     onCategorySelected: (String) -> Unit,
     onClearSourceFilter: () -> Unit,
-    onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onMarkAllRead: () -> Unit,
     onOpenThemeStudio: () -> Unit,
@@ -125,7 +132,6 @@ fun NewsFeedScreen(
     onNavigateToSources: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pullRefreshState = rememberPullToRefreshState()
     val todayLabel = remember { Formatters.todayHeaderDate() }
     val filteredArticles = uiState.filteredArticles
@@ -133,6 +139,12 @@ fun NewsFeedScreen(
         uiState.sources.firstOrNull { it.id == id }
     }
     var showSmartFiltersSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val feedTopPadding = statusBarTop + 86.dp
+    val feedBottomPadding = navBarBottom + 96.dp
 
     val headerTitle = when {
         activeSource != null -> activeSource.title
@@ -143,66 +155,32 @@ fun NewsFeedScreen(
     }
 
     val headerSubtitle = when {
-        activeSource != null -> "${filteredArticles.size} stories from this source"
-        uiState.selectedScope == NewsScope.LOCAL -> "Local City News · ${filteredArticles.size} stories"
-        uiState.selectedScope == NewsScope.INDIA -> "$todayLabel · India Headlines"
-        uiState.selectedScope == NewsScope.INTERNATIONAL -> "$todayLabel · Global Edition"
-        else -> "$todayLabel · ${uiState.sources.size} RSS sources"
+        activeSource != null -> "${filteredArticles.size} stories"
+        uiState.selectedScope == NewsScope.LOCAL -> "Local News · ${filteredArticles.size} stories"
+        uiState.selectedScope == NewsScope.INDIA -> "$todayLabel · India"
+        uiState.selectedScope == NewsScope.INTERNATIONAL -> "$todayLabel · World"
+        else -> "$todayLabel · ${uiState.sources.size} feeds"
     }
 
-    Scaffold(
+    val headerIcon = when {
+        uiState.selectedScope == NewsScope.LOCAL -> Icons.Rounded.LocationOn
+        uiState.selectedScope == NewsScope.INTERNATIONAL -> Icons.Rounded.Public
+        else -> Icons.Rounded.Newspaper
+    }
+
+    val headerShape = when (uiState.selectedScope) {
+        NewsScope.LOCAL -> MaterialShapes.Clover4Leaf.toShape()
+        NewsScope.INDIA -> MaterialShapes.Sunny.toShape()
+        NewsScope.INTERNATIONAL -> MaterialShapes.Cookie9Sided.toShape()
+        NewsScope.ALL -> MaterialShapes.SoftBurst.toShape()
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        text = headerTitle,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                subtitle = {
-                    Text(
-                        text = headerSubtitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { onToggleSearch(!uiState.isArticleSearchActive) }) {
-                        Icon(
-                            imageVector = if (uiState.isArticleSearchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = "Search headlines"
-                        )
-                    }
-                    IconButton(onClick = onOpenThemeStudio) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Theme Studio"
-                        )
-                    }
-                    IconButton(onClick = onMarkAllRead) {
-                        Icon(
-                            imageVector = Icons.Rounded.DoneAll,
-                            contentDescription = "Mark all read"
-                        )
-                    }
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh feeds"
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
-        }
-    ) { innerPadding ->
+            .background(MaterialTheme.colorScheme.background)
+            .nestedScroll(chromeController.nestedScrollConnection)
+    ) {
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
@@ -211,12 +189,12 @@ fun NewsFeedScreen(
                 PullToRefreshDefaults.LoadingIndicator(
                     state = pullRefreshState,
                     isRefreshing = uiState.isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = feedTopPadding - 12.dp)
                 )
             },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
             if (uiState.isInitialLoading && uiState.articles.isEmpty()) {
                 Box(
@@ -285,7 +263,12 @@ fun NewsFeedScreen(
                         FeedLayoutMode.BIG_LIST -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = feedTopPadding,
+                                    bottom = feedBottomPadding
+                                ),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 item(key = "header") { headerContent() }
@@ -316,7 +299,12 @@ fun NewsFeedScreen(
                         FeedLayoutMode.SMALL_LIST -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
+                                contentPadding = PaddingValues(
+                                    start = 14.dp,
+                                    end = 14.dp,
+                                    top = feedTopPadding,
+                                    bottom = feedBottomPadding
+                                ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 item(key = "header") { headerContent() }
@@ -338,7 +326,12 @@ fun NewsFeedScreen(
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
+                                contentPadding = PaddingValues(
+                                    start = 14.dp,
+                                    end = 14.dp,
+                                    top = feedTopPadding,
+                                    bottom = feedBottomPadding
+                                ),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -361,7 +354,12 @@ fun NewsFeedScreen(
                             LazyVerticalStaggeredGrid(
                                 columns = StaggeredGridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
+                                contentPadding = PaddingValues(
+                                    start = 14.dp,
+                                    end = 14.dp,
+                                    top = feedTopPadding,
+                                    bottom = feedBottomPadding
+                                ),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalItemSpacing = 10.dp
                             ) {
@@ -380,6 +378,69 @@ fun NewsFeedScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Material 3 Expressive Floating Header Card — hides completely on scroll down, springs back on scroll up
+        ExpressiveFloatingHeader(
+            visible = chromeController.isVisible || uiState.isArticleSearchActive,
+            title = headerTitle,
+            subtitle = headerSubtitle,
+            leadingIcon = headerIcon,
+            leadingShape = headerShape,
+            leadingContainerColor = if (uiState.selectedScope == NewsScope.LOCAL) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+            leadingContentColor = if (uiState.selectedScope == NewsScope.LOCAL) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            },
+            onLeadingClick = if (uiState.selectedScope == NewsScope.LOCAL) onOpenCityPicker else null,
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            HeaderPillIconButton(
+                icon = Icons.Rounded.Palette,
+                contentDescription = "Theme Studio",
+                onClick = onOpenThemeStudio
+            )
+            Box {
+                HeaderPillIconButton(
+                    icon = Icons.Rounded.MoreVert,
+                    contentDescription = "More actions",
+                    onClick = { showOverflowMenu = true }
+                )
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Refresh Feeds") },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onRefresh()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Mark All Read") },
+                        leadingIcon = { Icon(Icons.Rounded.DoneAll, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onMarkAllRead()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Change City (${uiState.selectedCity})") },
+                        leadingIcon = { Icon(Icons.Rounded.LocationCity, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenCityPicker()
+                        }
+                    )
                 }
             }
         }
@@ -416,7 +477,6 @@ private fun FeedHeaderControls(
             .padding(bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Animated inline headline search
         AnimatedVisibility(
             visible = uiState.isArticleSearchActive,
             enter = expandVertically() + fadeIn(),
@@ -440,7 +500,7 @@ private fun FeedHeaderControls(
             )
         }
 
-        // Expressive Scope Selector: All | India | World | Local
+        // Expressive Scope Selector: All | India | International | Local
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -467,7 +527,6 @@ private fun FeedHeaderControls(
             }
         }
 
-        // Dedicated Local City Banner when viewing Local News
         AnimatedVisibility(
             visible = activeSourceTitle == null && uiState.selectedScope == NewsScope.LOCAL,
             enter = expandVertically() + fadeIn(),
@@ -538,7 +597,7 @@ private fun FeedHeaderControls(
             }
         }
 
-        // Expressive Layout Switcher Pill Bar (Big List | Small List | Grid | Pinterest) + Smart Filters Pill
+        // Layout Switcher Pill Bar (Big List | Small List | Grid | Pinterest) + Smart Filters
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -587,9 +646,7 @@ private fun FeedHeaderControls(
             ) {
                 if (uiState.activeSmartFilterCount > 0) {
                     BadgedBox(
-                        badge = {
-                            Badge { Text(uiState.activeSmartFilterCount.toString()) }
-                        }
+                        badge = { Badge { Text(uiState.activeSmartFilterCount.toString()) } }
                     ) {
                         Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -601,7 +658,6 @@ private fun FeedHeaderControls(
             }
         }
 
-        // Active source chip OR topic chips
         if (activeSourceTitle != null) {
             InputChip(
                 selected = true,
@@ -689,7 +745,6 @@ private fun SmartFiltersBottomSheet(
                 }
             }
 
-            // Reading Status
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("STATUS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -706,7 +761,6 @@ private fun SmartFiltersBottomSheet(
                 }
             }
 
-            // Time Window
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("TIMEFRAME", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -723,7 +777,6 @@ private fun SmartFiltersBottomSheet(
                 }
             }
 
-            // Sort Order
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("SORT BY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -740,7 +793,6 @@ private fun SmartFiltersBottomSheet(
                 }
             }
 
-            // Visuals Only Toggle
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

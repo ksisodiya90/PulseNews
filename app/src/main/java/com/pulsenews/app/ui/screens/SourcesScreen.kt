@@ -5,30 +5,33 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
@@ -39,28 +42,23 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.TonalToggleButton
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,8 +69,11 @@ import androidx.compose.ui.unit.dp
 import com.pulsenews.app.data.local.RssSourceEntity
 import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.ui.components.ExpressiveEmptyState
+import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.ExpressiveSourceAvatar
+import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.HealthStatusBadge
+import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.theme.LocalHealthColors
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.PulseUiState
@@ -81,6 +82,7 @@ import com.pulsenews.app.ui.viewmodel.SourceHealthFilter
 @Composable
 fun SourcesScreen(
     uiState: PulseUiState,
+    chromeController: ScrollChromeController,
     onHealthFilterChange: (SourceHealthFilter) -> Unit,
     onCheckAllHealth: () -> Unit,
     onCheckSourceHealth: (RssSourceEntity) -> Unit,
@@ -88,91 +90,29 @@ fun SourcesScreen(
     onOpenSourceArticles: (Long) -> Unit,
     onOpenSearchSheet: () -> Unit,
     onOpenCustomUrlSheet: () -> Unit,
+    onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var sourcePendingDeletion by remember { mutableStateOf<RssSourceEntity?>(null) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Scaffold(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        text = "RSS Sources",
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                },
-                subtitle = {
-                    Text(
-                        text = "${uiState.sources.size} subscribed · ${uiState.healthyCount} healthy",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                scrollBehavior = scrollBehavior
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButtonMenu(
-                expanded = fabMenuExpanded,
-                button = {
-                    ToggleFloatingActionButton(
-                        checked = fabMenuExpanded,
-                        onCheckedChange = { fabMenuExpanded = it }
-                    ) {
-                        Icon(
-                            imageVector = if (fabMenuExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                            contentDescription = if (fabMenuExpanded) "Close menu" else "Add RSS source"
-                        )
-                    }
-                }
-            ) {
-                FloatingActionButtonMenuItem(
-                    onClick = {
-                        fabMenuExpanded = false
-                        onOpenSearchSheet()
-                    },
-                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    text = { Text("Search RSS Feeds") }
-                )
-                FloatingActionButtonMenuItem(
-                    onClick = {
-                        fabMenuExpanded = false
-                        onOpenCustomUrlSheet()
-                    },
-                    icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-                    text = { Text("Add Custom RSS Link") }
-                )
-                if (uiState.sources.isNotEmpty()) {
-                    FloatingActionButtonMenuItem(
-                        onClick = {
-                            fabMenuExpanded = false
-                            onCheckAllHealth()
-                        },
-                        icon = { Icon(Icons.Rounded.MonitorHeart, contentDescription = null) },
-                        text = { Text("Check All Health") }
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
+            .background(MaterialTheme.colorScheme.background)
+            .nestedScroll(chromeController.nestedScrollConnection)
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 6.dp,
-                bottom = 112.dp
+                top = statusBarTop + 86.dp,
+                bottom = navBarBottom + 104.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Feed Health Center Hero Card
             item(key = "health_overview") {
                 HealthOverviewCard(
                     uiState = uiState,
@@ -182,7 +122,6 @@ fun SourcesScreen(
                 )
             }
 
-            // Connected Health Filter Toggles
             if (uiState.sources.isNotEmpty()) {
                 item(key = "health_filters") {
                     Row(
@@ -251,9 +190,30 @@ fun SourcesScreen(
                 }
             }
         }
+
+        ExpressiveFloatingHeader(
+            visible = chromeController.isVisible,
+            title = "RSS Sources",
+            subtitle = "${uiState.sources.size} subscribed · ${uiState.healthyCount} healthy",
+            leadingIcon = Icons.Rounded.RssFeed,
+            leadingShape = MaterialShapes.Sunny.toShape(),
+            leadingContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            leadingContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            HeaderPillIconButton(
+                icon = Icons.Rounded.MonitorHeart,
+                contentDescription = "Check all feed health",
+                onClick = onCheckAllHealth
+            )
+            HeaderPillIconButton(
+                icon = Icons.Rounded.Palette,
+                contentDescription = "Theme Studio",
+                onClick = onOpenThemeStudio
+            )
+        }
     }
 
-    // Delete Source Confirmation Dialog
     sourcePendingDeletion?.let { target ->
         AlertDialog(
             onDismissRequest = { sourcePendingDeletion = null },
@@ -347,7 +307,6 @@ private fun HealthOverviewCard(
                 }
             }
 
-            // Expressive Wavy Progress Indicator during batch health check
             AnimatedVisibility(
                 visible = uiState.isCheckingAllHealth,
                 enter = expandVertically() + fadeIn(),
@@ -377,7 +336,6 @@ private fun HealthOverviewCard(
                 }
             }
 
-            // Metrics strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -405,7 +363,6 @@ private fun HealthOverviewCard(
                 )
             }
 
-            // Quick Add Actions right inside the card for instant discoverability
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -529,7 +486,7 @@ private fun RssSourceCard(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
-                                text = source.category,
+                                text = source.cityName ?: source.category,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -546,7 +503,6 @@ private fun RssSourceCard(
                 }
             }
 
-            // Health status + checked time + article count row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -570,7 +526,6 @@ private fun RssSourceCard(
                 )
             }
 
-            // Diagnostic warning / error message if unhealthy
             if (!source.lastErrorMessage.isNullOrBlank() &&
                 (source.healthEnum == HealthStatus.ERROR || source.healthEnum == HealthStatus.DEGRADED)
             ) {
@@ -608,7 +563,6 @@ private fun RssSourceCard(
                 }
             }
 
-            // Action Controls Row: Browse Articles | Check Health | Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
