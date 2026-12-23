@@ -42,13 +42,18 @@ class ArticleExtractor(
         )
 
         private val BOILERPLATE_SENTENCE_PATTERN = Regex(
-            "^(sign up for|subscribe to|follow us on|read more:|also read:|watch:|listen:|copyright ©|all rights reserved|advertisement|getty images|reuters|share this article|more on this story)",
+            "^(sign up for|subscribe to|follow us on|read more:|also read:|watch:|listen:|copyright ©|all rights reserved|advertisement|getty images|reuters|share this article|more on this story|published\\s*[-–—:]|updated\\s*[-–—:]|photo credit:|file\\s*\\|\\s*photo)",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val INLINE_CREDIT_PATTERN = Regex(
+            "(Photo Credit:|File\\s*\\|\\s*Photo|Getty Images\\s*$)",
             RegexOption.IGNORE_CASE
         )
     }
 
     suspend fun extractFromUrl(articleUrl: String): ExtractedArticle? = withContext(Dispatchers.IO) {
-        if (articleUrl.isBlank()) return@withContext null
+        if (!UrlSecurity.isSafeNetworkTarget(articleUrl)) return@withContext null
         runCatching {
             val request = Request.Builder()
                 .url(articleUrl)
@@ -60,7 +65,8 @@ class ArticleExtractor(
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val finalUrl = response.request.url.toString()
-                val html = response.body?.string().orEmpty()
+                if (!UrlSecurity.isSafeNetworkTarget(finalUrl)) return@withContext null
+                val html = UrlSecurity.readBoundedString(response.body, UrlSecurity.MAX_ARTICLE_BYTES)
                 if (html.length < 200) return@withContext null
                 extractFromHtml(html, finalUrl)
             }
@@ -107,7 +113,7 @@ class ArticleExtractor(
 
     private fun stripNoiseElements(doc: Document) {
         doc.select(
-            "script, style, noscript, iframe, svg, canvas, form, button, input, select, textarea, nav, footer, aside, dialog, [aria-hidden=true], [hidden], [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [data-component=links-block], [data-component=tag-list], [data-component=related-stories], [data-testid=related-content]"
+            "script, style, noscript, iframe, svg, canvas, form, button, input, select, textarea, nav, footer, aside, dialog, figcaption, [aria-hidden=true], [hidden], [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [data-component=links-block], [data-component=tag-list], [data-component=related-stories], [data-testid=related-content], .caption, .publish-time, .update-publish-time"
         ).remove()
 
         // Remove elements whose class/id strongly indicate ads/nav/related widgets (while protecting main/article)
@@ -241,6 +247,7 @@ class ArticleExtractor(
                     val text = el.text().replace(Regex("\\s+"), " ").trim()
                     if (text.length < 25) continue
                     if (BOILERPLATE_SENTENCE_PATTERN.containsMatchIn(text)) continue
+                    if (text.length < 180 && INLINE_CREDIT_PATTERN.containsMatchIn(text)) continue
                     val linkLen = el.select("a").sumOf { it.text().length }
                     if (text.length < 80 && linkLen > text.length * 0.75) continue
                     if (seenText.add(text)) {

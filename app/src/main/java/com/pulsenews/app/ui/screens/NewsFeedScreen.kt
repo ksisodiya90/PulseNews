@@ -40,15 +40,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -59,8 +55,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -95,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.ui.components.ArticleBigCard
+import com.pulsenews.app.ui.components.ArticleBoundsRegistry
 import com.pulsenews.app.ui.components.ArticleGridCard
 import com.pulsenews.app.ui.components.ArticlePinterestCard
 import com.pulsenews.app.ui.components.ArticleSmallListCard
@@ -102,6 +97,7 @@ import com.pulsenews.app.ui.components.ExpressiveEmptyState
 import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.ScrollChromeController
+import com.pulsenews.app.ui.components.trackArticleBounds
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
 import com.pulsenews.app.ui.viewmodel.ArticleSortOrder
@@ -113,6 +109,7 @@ import com.pulsenews.app.ui.viewmodel.PulseUiState
 fun NewsFeedScreen(
     uiState: PulseUiState,
     chromeController: ScrollChromeController,
+    boundsRegistry: ArticleBoundsRegistry,
     onRefresh: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
@@ -125,9 +122,7 @@ fun NewsFeedScreen(
     onCategorySelected: (String) -> Unit,
     onClearSourceFilter: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onMarkAllRead: () -> Unit,
-    onOpenThemeStudio: () -> Unit,
-    onArticleClick: (ArticleEntity) -> Unit,
+    onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
     onBookmarkClick: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
     modifier: Modifier = Modifier
@@ -139,7 +134,6 @@ fun NewsFeedScreen(
         uiState.sources.firstOrNull { it.id == id }
     }
     var showSmartFiltersSheet by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -231,8 +225,8 @@ fun NewsFeedScreen(
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.Newspaper,
                             title = "No RSS sources yet",
-                            subtitle = "Add publications by searching or pasting a custom RSS link in the Sources tab.",
-                            actionLabel = "Open Sources",
+                            subtitle = "Add publications by searching or pasting a custom RSS link in Settings → RSS Sources.",
+                            actionLabel = "Manage Sources",
                             onAction = onNavigateToSources
                         )
                     } else if (uiState.selectedScope == NewsScope.LOCAL && !uiState.isSwitchingCity) {
@@ -280,16 +274,20 @@ fun NewsFeedScreen(
                                         ArticleBigCard(
                                             article = first,
                                             isFeatured = true,
-                                            onClick = { onArticleClick(first) },
-                                            onBookmarkClick = { onBookmarkClick(first.id) }
+                                            noImageMode = uiState.noImageMode,
+                                            onClick = { onArticleClick(first, 34f) },
+                                            onBookmarkClick = { onBookmarkClick(first.id) },
+                                            modifier = Modifier.trackArticleBounds(boundsRegistry, first.id)
                                         )
                                     }
                                     items(filteredArticles.drop(1), key = { it.id }) { article ->
                                         ArticleBigCard(
                                             article = article,
                                             isFeatured = false,
-                                            onClick = { onArticleClick(article) },
-                                            onBookmarkClick = { onBookmarkClick(article.id) }
+                                            noImageMode = uiState.noImageMode,
+                                            onClick = { onArticleClick(article, 26f) },
+                                            onBookmarkClick = { onBookmarkClick(article.id) },
+                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -314,8 +312,10 @@ fun NewsFeedScreen(
                                     items(filteredArticles, key = { it.id }) { article ->
                                         ArticleSmallListCard(
                                             article = article,
-                                            onClick = { onArticleClick(article) },
-                                            onBookmarkClick = { onBookmarkClick(article.id) }
+                                            noImageMode = uiState.noImageMode,
+                                            onClick = { onArticleClick(article, 20f) },
+                                            onBookmarkClick = { onBookmarkClick(article.id) },
+                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -342,8 +342,10 @@ fun NewsFeedScreen(
                                     items(filteredArticles, key = { it.id }) { article ->
                                         ArticleGridCard(
                                             article = article,
-                                            onClick = { onArticleClick(article) },
-                                            onBookmarkClick = { onBookmarkClick(article.id) }
+                                            noImageMode = uiState.noImageMode,
+                                            onClick = { onArticleClick(article, 26f) },
+                                            onBookmarkClick = { onBookmarkClick(article.id) },
+                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -370,8 +372,10 @@ fun NewsFeedScreen(
                                     items(filteredArticles, key = { it.id }) { article ->
                                         ArticlePinterestCard(
                                             article = article,
-                                            onClick = { onArticleClick(article) },
-                                            onBookmarkClick = { onBookmarkClick(article.id) }
+                                            noImageMode = uiState.noImageMode,
+                                            onClick = { onArticleClick(article, 26f) },
+                                            onBookmarkClick = { onBookmarkClick(article.id) },
+                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -382,7 +386,7 @@ fun NewsFeedScreen(
             }
         }
 
-        // Material 3 Expressive Floating Header Card — hides completely on scroll down, springs back on scroll up
+        // Simplified, uncluttered Floating Expressive Header Card (non-essential actions live in Settings!)
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible || uiState.isArticleSearchActive,
             title = headerTitle,
@@ -403,46 +407,10 @@ fun NewsFeedScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             HeaderPillIconButton(
-                icon = Icons.Rounded.Palette,
-                contentDescription = "Theme Studio",
-                onClick = onOpenThemeStudio
+                icon = Icons.Rounded.Refresh,
+                contentDescription = "Refresh feeds",
+                onClick = onRefresh
             )
-            Box {
-                HeaderPillIconButton(
-                    icon = Icons.Rounded.MoreVert,
-                    contentDescription = "More actions",
-                    onClick = { showOverflowMenu = true }
-                )
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Refresh Feeds") },
-                        leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                        onClick = {
-                            showOverflowMenu = false
-                            onRefresh()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Mark All Read") },
-                        leadingIcon = { Icon(Icons.Rounded.DoneAll, contentDescription = null) },
-                        onClick = {
-                            showOverflowMenu = false
-                            onMarkAllRead()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Change City (${uiState.selectedCity})") },
-                        leadingIcon = { Icon(Icons.Rounded.LocationCity, contentDescription = null) },
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenCityPicker()
-                        }
-                    )
-                }
-            }
         }
     }
 
@@ -535,7 +503,8 @@ private fun FeedHeaderControls(
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -605,7 +574,8 @@ private fun FeedHeaderControls(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
@@ -793,36 +763,39 @@ private fun SmartFiltersBottomSheet(
                 }
             }
 
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (!uiState.noImageMode) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text("Stories with Photos Only", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Great for Grid and Pinterest layouts",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Stories with Photos Only", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Great for Grid and Pinterest layouts",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                        Switch(
+                            checked = uiState.imagesOnlyFilter,
+                            onCheckedChange = onImagesOnlyChange
+                        )
                     }
-                    Switch(
-                        checked = uiState.imagesOnlyFilter,
-                        onCheckedChange = onImagesOnlyChange
-                    )
                 }
             }
         }

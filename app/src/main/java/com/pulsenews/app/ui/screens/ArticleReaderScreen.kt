@@ -91,6 +91,7 @@ import kotlinx.coroutines.launch
 fun ArticleReaderScreen(
     article: ArticleEntity?,
     isExtractingFullArticle: Boolean,
+    noImageMode: Boolean,
     fontScale: Float,
     useSerif: Boolean,
     onRequestExtractFull: (articleId: Long, force: Boolean) -> Unit,
@@ -232,7 +233,7 @@ fun ArticleReaderScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (!article.imageUrl.isNullOrBlank()) {
+                if (!noImageMode && !article.imageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = article.imageUrl,
                         contentDescription = article.title,
@@ -254,6 +255,7 @@ fun ArticleReaderScreen(
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.68f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -284,18 +286,20 @@ fun ArticleReaderScreen(
                 blocks.forEach { block ->
                     when {
                         block.startsWith("[IMG]") -> {
-                            val imgUrl = block.removePrefix("[IMG]").trim()
-                            if (imgUrl.startsWith("http", ignoreCase = true)) {
-                                AsyncImage(
-                                    model = imgUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 10f)
-                                        .clip(MaterialTheme.shapes.large)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                )
+                            if (!noImageMode) {
+                                val imgUrl = block.removePrefix("[IMG]").trim()
+                                if (imgUrl.startsWith("http", ignoreCase = true)) {
+                                    AsyncImage(
+                                        model = imgUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 10f)
+                                            .clip(MaterialTheme.shapes.large)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    )
+                                }
                             }
                         }
                         block.startsWith("## ") -> {
@@ -313,6 +317,7 @@ fun ArticleReaderScreen(
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -370,7 +375,7 @@ fun ArticleReaderScreen(
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
         )
 
-        // Auto-Hiding Material 3 Expressive Floating Reader Top Bar
+        // Auto-Hiding Material 3 Expressive Floating Reader Top Bar (explicit onSurface contentColor!)
         AnimatedVisibility(
             visible = chromeController.isVisible,
             enter = slideInVertically(animationSpec = spatialSpring) { -it - 40 } + fadeIn(effectsSpring),
@@ -383,6 +388,7 @@ fun ArticleReaderScreen(
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 4.dp,
                 shadowElevation = 6.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
@@ -406,7 +412,7 @@ fun ArticleReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (!article?.sourceIconUrl.isNullOrBlank()) {
+                        if (!noImageMode && !article?.sourceIconUrl.isNullOrBlank()) {
                             AsyncImage(
                                 model = article?.sourceIconUrl,
                                 contentDescription = null,
@@ -419,6 +425,7 @@ fun ArticleReaderScreen(
                             text = article?.sourceTitle ?: "Reader",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

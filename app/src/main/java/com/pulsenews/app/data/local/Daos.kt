@@ -106,6 +106,9 @@ interface ArticleDao {
     @Query("UPDATE articles SET isRead = 1")
     suspend fun markAllAsRead()
 
+    @Query("DELETE FROM articles WHERE isBookmarked = 0")
+    suspend fun deleteNonBookmarkedArticles()
+
     @Query("SELECT COUNT(*) FROM articles WHERE sourceId = :sourceId")
     suspend fun countForSource(sourceId: Long): Int
 }

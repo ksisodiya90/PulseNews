@@ -57,8 +57,8 @@ object Formatters {
     }
 
     fun openInCustomTab(context: Context, url: String) {
-        if (url.isBlank()) return
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        if (!com.pulsenews.app.data.remote.UrlSecurity.isSafeExternalWebUrl(url)) return
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return
         try {
             val customTabs = CustomTabsIntent.Builder()
                 .setShowTitle(true)

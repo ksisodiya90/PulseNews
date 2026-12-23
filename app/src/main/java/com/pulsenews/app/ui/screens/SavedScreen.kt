@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
@@ -25,17 +24,19 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.ui.components.ArticleBigCard
+import com.pulsenews.app.ui.components.ArticleBoundsRegistry
 import com.pulsenews.app.ui.components.ExpressiveEmptyState
 import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
-import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.ScrollChromeController
+import com.pulsenews.app.ui.components.trackArticleBounds
 
 @Composable
 fun SavedScreen(
     bookmarkedArticles: List<ArticleEntity>,
+    noImageMode: Boolean,
     chromeController: ScrollChromeController,
-    onOpenThemeStudio: () -> Unit,
-    onArticleClick: (ArticleEntity) -> Unit,
+    boundsRegistry: ArticleBoundsRegistry,
+    onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
     onToggleBookmark: (Long) -> Unit,
     onExploreFeed: () -> Unit,
     modifier: Modifier = Modifier
@@ -75,8 +76,10 @@ fun SavedScreen(
                     ArticleBigCard(
                         article = article,
                         isFeatured = false,
-                        onClick = { onArticleClick(article) },
-                        onBookmarkClick = { onToggleBookmark(article.id) }
+                        noImageMode = noImageMode,
+                        onClick = { onArticleClick(article, 26f) },
+                        onBookmarkClick = { onToggleBookmark(article.id) },
+                        modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
                     )
                 }
             }
@@ -91,12 +94,6 @@ fun SavedScreen(
             leadingContainerColor = MaterialTheme.colorScheme.secondaryContainer,
             leadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            HeaderPillIconButton(
-                icon = Icons.Rounded.Palette,
-                contentDescription = "Theme Studio",
-                onClick = onOpenThemeStudio
-            )
-        }
+        )
     }
 }

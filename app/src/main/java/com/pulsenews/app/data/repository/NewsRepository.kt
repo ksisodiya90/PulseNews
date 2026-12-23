@@ -34,7 +34,10 @@ data class UserPreferences(
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
     val selectedCity: String = "Bengaluru",
     val readerFontScale: Float = 1.0f,
-    val readerUseSerif: Boolean = false
+    val readerUseSerif: Boolean = false,
+    val noImageMode: Boolean = false,
+    val highRefreshRate: Boolean = true,
+    val autoExtractEnabled: Boolean = true
 )
 
 class NewsRepository(
@@ -68,13 +71,19 @@ class NewsRepository(
         val city = prefs.getString(KEY_SELECTED_CITY, "Bengaluru") ?: "Bengaluru"
         val fontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.45f)
         val useSerif = prefs.getBoolean(KEY_USE_SERIF, false)
+        val noImageMode = prefs.getBoolean(KEY_NO_IMAGE_MODE, false)
+        val highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true)
+        val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
         return UserPreferences(
             themeMode = themeMode,
             colorPalette = palette,
             feedLayoutMode = layout,
             selectedCity = city,
             readerFontScale = fontScale,
-            readerUseSerif = useSerif
+            readerUseSerif = useSerif,
+            noImageMode = noImageMode,
+            highRefreshRate = highRefreshRate,
+            autoExtractEnabled = autoExtractEnabled
         )
     }
 
@@ -95,6 +104,26 @@ class NewsRepository(
             .putFloat(KEY_FONT_SCALE, fontScale)
             .putBoolean(KEY_USE_SERIF, useSerif)
             .apply()
+    }
+
+    fun saveNoImageMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NO_IMAGE_MODE, enabled).apply()
+    }
+
+    fun saveHighRefreshRate(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HIGH_REFRESH_RATE, enabled).apply()
+    }
+
+    fun saveAutoExtractEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_EXTRACT, enabled).apply()
+    }
+
+    fun triggerBackgroundExtraction() {
+        FullArticleSyncWorker.enqueue(appContext)
+    }
+
+    suspend fun clearCachedArticles() = withContext(Dispatchers.IO) {
+        articleDao.deleteNonBookmarkedArticles()
     }
 
     // --- Seeding & Local City Feeds ---
@@ -161,7 +190,7 @@ class NewsRepository(
             }.awaitAll().sum()
         }
 
-        FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
         addedArticles
     }
 
@@ -179,7 +208,7 @@ class NewsRepository(
             }
         }.awaitAll()
         val totalNew = newCounts.sum()
-        FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
         totalNew
     }
 
@@ -387,7 +416,7 @@ class NewsRepository(
             )
         }
         articleDao.insertIgnore(articleEntities)
-        FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
         Result.success(saved)
     }
 
@@ -413,7 +442,7 @@ class NewsRepository(
         }
         val saved = entity.copy(id = newId)
         refreshSingleSourceInternal(saved)
-        FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
         Result.success(sourceDao.getById(newId) ?: saved)
     }
 
@@ -445,5 +474,8 @@ class NewsRepository(
         private const val KEY_SELECTED_CITY = "pref_selected_city"
         private const val KEY_FONT_SCALE = "pref_font_scale"
         private const val KEY_USE_SERIF = "pref_use_serif"
+        private const val KEY_NO_IMAGE_MODE = "pref_no_image_mode"
+        private const val KEY_HIGH_REFRESH_RATE = "pref_high_refresh_rate"
+        private const val KEY_AUTO_EXTRACT = "pref_auto_extract"
     }
 }

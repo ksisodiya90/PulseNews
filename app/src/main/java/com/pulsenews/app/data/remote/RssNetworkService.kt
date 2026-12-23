@@ -14,11 +14,12 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 class RssNetworkService(
-    private val client: OkHttpClient = defaultOkHttpClient()
+    private val client: OkHttpClient = defaultOkHttpClient(),
+    private val allowLocalhostForTests: Boolean = false
 ) {
     companion object {
         private const val DEGRADED_LATENCY_MS = 3500L
-        private const val USER_AGENT = "PulseNews/1.0 (Android; Material3Expressive RSS Reader)"
+        private const val USER_AGENT = "PulseNews/4.0 (Android; Material3Expressive RSS Reader)"
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -50,7 +51,7 @@ class RssNetworkService(
         allowAutoDiscovery: Boolean = true
     ): FeedFetchResult = withContext(Dispatchers.IO) {
         val targetUrl = normalizeUrl(rawUrl)
-        if (targetUrl.isBlank()) {
+        if (targetUrl.isBlank() || !UrlSecurity.isSafeNetworkTarget(targetUrl, allowLocalhostForTests)) {
             return@withContext FeedFetchResult(
                 resolvedFeedUrl = rawUrl,
                 parsedFeed = null,
@@ -60,7 +61,7 @@ class RssNetworkService(
                     httpCode = null,
                     latencyMs = 0L,
                     articleCount = 0,
-                    errorMessage = "Empty or invalid URL"
+                    errorMessage = "Blocked or invalid URL (must be a public HTTP/HTTPS address)"
                 )
             )
         }
@@ -78,6 +79,21 @@ class RssNetworkService(
                 val code = response.code
                 val finalUrl = response.request.url.toString()
 
+                if (!UrlSecurity.isSafeNetworkTarget(finalUrl, allowLocalhostForTests)) {
+                    return@withContext FeedFetchResult(
+                        resolvedFeedUrl = finalUrl,
+                        parsedFeed = null,
+                        healthReport = FeedHealthReport(
+                            feedUrl = finalUrl,
+                            status = HealthStatus.ERROR,
+                            httpCode = code,
+                            latencyMs = latencyMs,
+                            articleCount = 0,
+                            errorMessage = "Redirect to private or unsafe address blocked"
+                        )
+                    )
+                }
+
                 if (!response.isSuccessful) {
                     return@withContext FeedFetchResult(
                         resolvedFeedUrl = finalUrl,
@@ -93,7 +109,7 @@ class RssNetworkService(
                     )
                 }
 
-                val bodyString = response.body?.string().orEmpty()
+                val bodyString = UrlSecurity.readBoundedString(response.body, UrlSecurity.MAX_FEED_BYTES)
                 if (bodyString.isBlank()) {
                     return@withContext FeedFetchResult(
                         resolvedFeedUrl = finalUrl,

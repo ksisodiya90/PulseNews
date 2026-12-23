@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -83,6 +84,7 @@ import com.pulsenews.app.ui.viewmodel.SourceHealthFilter
 fun SourcesScreen(
     uiState: PulseUiState,
     chromeController: ScrollChromeController,
+    onBack: () -> Unit,
     onHealthFilterChange: (SourceHealthFilter) -> Unit,
     onCheckAllHealth: () -> Unit,
     onCheckSourceHealth: (RssSourceEntity) -> Unit,
@@ -90,7 +92,6 @@ fun SourcesScreen(
     onOpenSourceArticles: (Long) -> Unit,
     onOpenSearchSheet: () -> Unit,
     onOpenCustomUrlSheet: () -> Unit,
-    onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var sourcePendingDeletion by remember { mutableStateOf<RssSourceEntity?>(null) }
@@ -195,10 +196,11 @@ fun SourcesScreen(
             visible = chromeController.isVisible,
             title = "RSS Sources",
             subtitle = "${uiState.sources.size} subscribed · ${uiState.healthyCount} healthy",
-            leadingIcon = Icons.Rounded.RssFeed,
-            leadingShape = MaterialShapes.Sunny.toShape(),
-            leadingContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            leadingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+            leadingShape = androidx.compose.foundation.shape.CircleShape,
+            leadingContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            leadingContentColor = MaterialTheme.colorScheme.onSurface,
+            onLeadingClick = onBack,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             HeaderPillIconButton(
@@ -207,9 +209,10 @@ fun SourcesScreen(
                 onClick = onCheckAllHealth
             )
             HeaderPillIconButton(
-                icon = Icons.Rounded.Palette,
-                contentDescription = "Theme Studio",
-                onClick = onOpenThemeStudio
+                icon = Icons.Rounded.Search,
+                contentDescription = "Search feeds",
+                onClick = onOpenSearchSheet,
+                highlighted = true
             )
         }
     }

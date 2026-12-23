@@ -299,7 +299,7 @@ class FeedDiscoveryService(
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
-                val body = response.body?.string().orEmpty()
+                val body = UrlSecurity.readBoundedString(response.body, UrlSecurity.MAX_FEED_BYTES)
                 parseFeedlySearchJson(body)
             }
         }.getOrDefault(emptyList())
@@ -314,7 +314,7 @@ class FeedDiscoveryService(
             val obj = array.optJSONObject(i) ?: continue
             val rawFeedId = obj.optString("feedId", "")
             val feedUrl = rawFeedId.removePrefix("feed/").trim()
-            if (!feedUrl.startsWith("http://", true) && !feedUrl.startsWith("https://", true)) continue
+            if (!UrlSecurity.isSafeExternalWebUrl(feedUrl)) continue
 
             val title = obj.optString("title", "").trim().ifBlank { RssParser.hostLabel(feedUrl) }
             val website = obj.optString("website", "").trim()
@@ -356,14 +356,16 @@ class FeedDiscoveryService(
     private fun discoverFromDomain(domainOrUrl: String): List<DiscoveredFeed> {
         return runCatching {
             val normalized = RssNetworkService.normalizeUrl(domainOrUrl)
+            if (!UrlSecurity.isSafeNetworkTarget(normalized)) return emptyList()
             val request = Request.Builder()
                 .url(normalized)
-                .header("User-Agent", "PulseNews/2.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/4.0 (Android RSS Reader)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
                 val finalUrl = response.request.url.toString()
-                val body = response.body?.string().orEmpty()
+                if (!UrlSecurity.isSafeNetworkTarget(finalUrl)) return emptyList()
+                val body = UrlSecurity.readBoundedString(response.body, UrlSecurity.MAX_FEED_BYTES)
                 val parsed = RssParser.parse(body, finalUrl)
                 if (parsed != null) {
                     return listOf(

@@ -63,6 +63,10 @@ data class PulseUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
+    val noImageMode: Boolean = false,
+    val highRefreshRate: Boolean = true,
+    val autoExtractEnabled: Boolean = true,
+    val detectedMaxRefreshHz: Int = 60,
     // Scope & Local City
     val selectedScope: NewsScope = NewsScope.ALL,
     val selectedCity: String = "Bengaluru",
@@ -147,7 +151,7 @@ data class PulseUiState(
                     ArticleReadFilter.BOOKMARKED -> article.isBookmarked
                 }
                 val matchesTime = cutoff == 0L || article.publishedAt >= cutoff
-                val matchesImage = !imagesOnlyFilter || !article.imageUrl.isNullOrBlank()
+                val matchesImage = !imagesOnlyFilter || noImageMode || !article.imageUrl.isNullOrBlank()
                 val matchesSource = selectedSourceId == null || article.sourceId == selectedSourceId
                 val matchesCategory = selectedSourceId != null ||
                     selectedCategory == "All" ||
@@ -206,6 +210,9 @@ class PulseViewModel(
             themeMode = initialPrefs.themeMode,
             colorPalette = initialPrefs.colorPalette,
             feedLayoutMode = initialPrefs.feedLayoutMode,
+            noImageMode = initialPrefs.noImageMode,
+            highRefreshRate = initialPrefs.highRefreshRate,
+            autoExtractEnabled = initialPrefs.autoExtractEnabled,
             selectedCity = initialPrefs.selectedCity,
             readerFontScale = initialPrefs.readerFontScale,
             readerUseSerif = initialPrefs.readerUseSerif
@@ -240,7 +247,7 @@ class PulseViewModel(
 
     fun observeArticle(articleId: Long): Flow<ArticleEntity?> = repository.observeArticle(articleId)
 
-    // --- Theme, Palette & Layout ---
+    // --- Theme, Palette, Layout & Display Settings ---
 
     fun setThemeMode(mode: ThemeMode) {
         repository.saveThemeMode(mode)
@@ -255,6 +262,38 @@ class PulseViewModel(
     fun setFeedLayoutMode(mode: FeedLayoutMode) {
         repository.saveFeedLayoutMode(mode)
         localState.update { it.copy(feedLayoutMode = mode) }
+    }
+
+    fun setNoImageMode(enabled: Boolean) {
+        repository.saveNoImageMode(enabled)
+        localState.update { it.copy(noImageMode = enabled) }
+        showMessage(if (enabled) "No Image Mode enabled (text-only reading)" else "Article images restored")
+    }
+
+    fun setHighRefreshRate(enabled: Boolean) {
+        repository.saveHighRefreshRate(enabled)
+        localState.update { it.copy(highRefreshRate = enabled) }
+    }
+
+    fun updateDetectedMaxRefreshHz(maxHz: Int) {
+        localState.update { it.copy(detectedMaxRefreshHz = maxHz) }
+    }
+
+    fun setAutoExtractEnabled(enabled: Boolean) {
+        repository.saveAutoExtractEnabled(enabled)
+        localState.update { it.copy(autoExtractEnabled = enabled) }
+    }
+
+    fun triggerFullArticleBackgroundSync() {
+        repository.triggerBackgroundExtraction()
+        showMessage("Background full-article extraction started")
+    }
+
+    fun clearCachedArticles() {
+        viewModelScope.launch {
+            repository.clearCachedArticles()
+            showMessage("Cleared cached articles (bookmarks preserved)")
+        }
     }
 
     fun cycleFeedLayoutMode() {

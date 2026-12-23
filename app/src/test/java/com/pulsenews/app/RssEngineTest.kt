@@ -4,6 +4,7 @@ import com.pulsenews.app.data.remote.ArticleExtractor
 import com.pulsenews.app.data.remote.LocalCityCatalog
 import com.pulsenews.app.data.remote.RssNetworkService
 import com.pulsenews.app.data.remote.RssParser
+import com.pulsenews.app.data.remote.UrlSecurity
 import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.domain.model.NewsRegion
 import kotlinx.coroutines.test.runTest
@@ -107,7 +108,7 @@ class RssEngineTest {
     }
 
     @Test
-    fun extractsFullArticleBodyAndStripsBoilerplate() {
+    fun extractsFullArticleBodyAndStripsBoilerplateAndPhotoCredits() {
         val html = """
             <!doctype html>
             <html>
@@ -119,6 +120,8 @@ class RssEngineTest {
                 <nav><a href="/">Home</a><a href="/world">World</a></nav>
                 <article>
                   <h1>Major Breakthrough in Battery Density</h1>
+                  <p>Published - December 23, 2026 10:55 am IST</p>
+                  <p>Sample file caption. File | Photo Credit: PTI</p>
                   <p>Researchers in Bengaluru have demonstrated a solid-state lithium battery capable of charging to eighty percent in six minutes without thermal degradation.</p>
                   <h2>Why it matters for electric vehicles</h2>
                   <p>Automakers have long struggled to balance energy density, safety, and manufacturing cost across harsh summer climates in India and Europe.</p>
@@ -141,6 +144,27 @@ class RssEngineTest {
         assertTrue(extracted.fullText.contains("> This cell architecture removes flammable liquid electrolytes"))
         assertTrue(extracted.fullText.contains("[IMG]https://news.example.com/cell-diagram.jpg"))
         assertFalse(extracted.fullText.contains("Subscribe to our newsletter"))
+        assertFalse(extracted.fullText.contains("Photo Credit: PTI"))
+        assertFalse(extracted.fullText.contains("Published - December 23"))
+    }
+
+    @Test
+    fun urlSecurityBlocksUnsafeSchemesAndPrivateSsrfTargets() {
+        assertTrue(UrlSecurity.isSafeExternalWebUrl("https://www.thehindu.com/news/national/"))
+        assertTrue(UrlSecurity.isSafeNetworkTarget("https://feeds.bbci.co.uk/news/world/rss.xml"))
+
+        // Unsafe URI schemes
+        assertFalse(UrlSecurity.isSafeExternalWebUrl("javascript:alert(1)"))
+        assertFalse(UrlSecurity.isSafeExternalWebUrl("file:///etc/passwd"))
+        assertFalse(UrlSecurity.isSafeExternalWebUrl("content://com.android.contacts/data"))
+        assertFalse(UrlSecurity.isSafeExternalWebUrl("intent://scan/#Intent;end"))
+
+        // Private / loopback / cloud metadata SSRF targets
+        assertFalse(UrlSecurity.isSafeNetworkTarget("http://127.0.0.1:8080/admin"))
+        assertFalse(UrlSecurity.isSafeNetworkTarget("http://localhost/secret"))
+        assertFalse(UrlSecurity.isSafeNetworkTarget("http://192.168.1.1/router"))
+        assertFalse(UrlSecurity.isSafeNetworkTarget("http://10.0.0.1/internal"))
+        assertFalse(UrlSecurity.isSafeNetworkTarget("http://169.254.169.254/latest/meta-data/"))
     }
 
     @Test
@@ -160,7 +184,7 @@ class RssEngineTest {
         val server = MockWebServer()
         server.start()
         try {
-            val service = RssNetworkService(OkHttpClient())
+            val service = RssNetworkService(OkHttpClient(), allowLocalhostForTests = true)
 
             val validRss = """
                 <rss version="2.0"><channel><title>Mock News</title>
