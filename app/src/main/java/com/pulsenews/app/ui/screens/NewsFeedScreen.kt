@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -98,6 +99,7 @@ import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.components.trackArticleBounds
+import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
 import com.pulsenews.app.ui.viewmodel.ArticleSortOrder
@@ -167,6 +169,13 @@ fun NewsFeedScreen(
         NewsScope.INDIA -> MaterialShapes.Sunny.toShape()
         NewsScope.INTERNATIONAL -> MaterialShapes.Cookie9Sided.toShape()
         NewsScope.ALL -> MaterialShapes.SoftBurst.toShape()
+    }
+
+    val headerGradient: Pair<Color, Color> = when (uiState.selectedScope) {
+        NewsScope.LOCAL -> Color(0xFFF97316) to Color(0xFFEC4899)
+        NewsScope.INDIA -> Color(0xFFF59E0B) to Color(0xFFEA580C)
+        NewsScope.INTERNATIONAL -> Color(0xFF0EA5E9) to Color(0xFF2563EB)
+        NewsScope.ALL -> Color(0xFF3B82F6) to Color(0xFF8B5CF6)
     }
 
     Box(
@@ -275,6 +284,7 @@ fun NewsFeedScreen(
                                             article = first,
                                             isFeatured = true,
                                             noImageMode = uiState.noImageMode,
+                                            colorfulCards = uiState.colorfulCards,
                                             onClick = { onArticleClick(first, 34f) },
                                             onBookmarkClick = { onBookmarkClick(first.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, first.id)
@@ -285,6 +295,7 @@ fun NewsFeedScreen(
                                             article = article,
                                             isFeatured = false,
                                             noImageMode = uiState.noImageMode,
+                                            colorfulCards = uiState.colorfulCards,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -303,7 +314,7 @@ fun NewsFeedScreen(
                                     top = feedTopPadding,
                                     bottom = feedBottomPadding
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 item(key = "header") { headerContent() }
                                 if (filteredArticles.isEmpty()) {
@@ -313,6 +324,7 @@ fun NewsFeedScreen(
                                         ArticleSmallListCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            colorfulCards = uiState.colorfulCards,
                                             onClick = { onArticleClick(article, 20f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -343,6 +355,7 @@ fun NewsFeedScreen(
                                         ArticleGridCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            colorfulCards = uiState.colorfulCards,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -373,6 +386,7 @@ fun NewsFeedScreen(
                                         ArticlePinterestCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            colorfulCards = uiState.colorfulCards,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -386,29 +400,21 @@ fun NewsFeedScreen(
             }
         }
 
-        // Simplified, uncluttered Floating Expressive Header Card (non-essential actions live in Settings!)
+        // Cheerful Floating Expressive Header Card with vibrant gradient emblem
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible || uiState.isArticleSearchActive,
             title = headerTitle,
             subtitle = headerSubtitle,
             leadingIcon = headerIcon,
             leadingShape = headerShape,
-            leadingContainerColor = if (uiState.selectedScope == NewsScope.LOCAL) {
-                MaterialTheme.colorScheme.tertiaryContainer
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
-            },
-            leadingContentColor = if (uiState.selectedScope == NewsScope.LOCAL) {
-                MaterialTheme.colorScheme.onTertiaryContainer
-            } else {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            },
+            leadingGradient = headerGradient,
             onLeadingClick = if (uiState.selectedScope == NewsScope.LOCAL) onOpenCityPicker else null,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             HeaderPillIconButton(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "Refresh feeds",
+                tint = headerGradient.first,
                 onClick = onRefresh
             )
         }
@@ -640,9 +646,18 @@ private fun FeedHeaderControls(
         } else if (uiState.availableCategories.size > 2) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(uiState.availableCategories, key = { it }) { category ->
+                    val catPalette = PlayfulPalette.categoryGradient(category)
                     FilterChip(
                         selected = uiState.selectedCategory == category,
                         onClick = { onCategorySelected(category) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PlayfulPalette.categoryIcon(category),
+                                contentDescription = null,
+                                tint = catPalette.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         label = { Text(category) },
                         shape = RoundedCornerShape(50)
                     )

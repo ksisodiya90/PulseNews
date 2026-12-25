@@ -66,6 +66,7 @@ data class PulseUiState(
     val noImageMode: Boolean = false,
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
+    val colorfulCards: Boolean = true,
     val detectedMaxRefreshHz: Int = 60,
     // Scope & Local City
     val selectedScope: NewsScope = NewsScope.ALL,
@@ -213,6 +214,7 @@ class PulseViewModel(
             noImageMode = initialPrefs.noImageMode,
             highRefreshRate = initialPrefs.highRefreshRate,
             autoExtractEnabled = initialPrefs.autoExtractEnabled,
+            colorfulCards = initialPrefs.colorfulCards,
             selectedCity = initialPrefs.selectedCity,
             readerFontScale = initialPrefs.readerFontScale,
             readerUseSerif = initialPrefs.readerUseSerif
@@ -273,6 +275,11 @@ class PulseViewModel(
     fun setHighRefreshRate(enabled: Boolean) {
         repository.saveHighRefreshRate(enabled)
         localState.update { it.copy(highRefreshRate = enabled) }
+    }
+
+    fun setColorfulCards(enabled: Boolean) {
+        repository.saveColorfulCards(enabled)
+        localState.update { it.copy(colorfulCards = enabled) }
     }
 
     fun updateDetectedMaxRefreshHz(maxHz: Int) {

@@ -34,6 +34,7 @@ import com.pulsenews.app.ui.components.trackArticleBounds
 fun SavedScreen(
     bookmarkedArticles: List<ArticleEntity>,
     noImageMode: Boolean,
+    colorfulCards: Boolean,
     chromeController: ScrollChromeController,
     boundsRegistry: ArticleBoundsRegistry,
     onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
@@ -77,6 +78,7 @@ fun SavedScreen(
                         article = article,
                         isFeatured = false,
                         noImageMode = noImageMode,
+                        colorfulCards = colorfulCards,
                         onClick = { onArticleClick(article, 26f) },
                         onBookmarkClick = { onToggleBookmark(article.id) },
                         modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -91,8 +93,7 @@ fun SavedScreen(
             subtitle = "${bookmarkedArticles.size} bookmarked ${if (bookmarkedArticles.size == 1) "story" else "stories"}",
             leadingIcon = Icons.Rounded.Bookmarks,
             leadingShape = MaterialShapes.Cookie9Sided.toShape(),
-            leadingContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            leadingGradient = androidx.compose.ui.graphics.Color(0xFFEC4899) to androidx.compose.ui.graphics.Color(0xFFF97316),
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }

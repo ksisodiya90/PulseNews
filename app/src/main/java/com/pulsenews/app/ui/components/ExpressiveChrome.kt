@@ -46,20 +46,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulsenews.app.ui.theme.bouncyClickable
 
-/**
- * Tracks scroll direction with a gentle deadzone threshold so:
- * - Dragging thumb UP (scrolling DOWN through content, deltaY < 0) hides floating bars smoothly.
- * - Dragging thumb DOWN slightly (scrolling UP toward top, deltaY > 0) springs them back immediately.
- */
 @Stable
 class ScrollChromeController(
     private val hideThresholdPx: Float = 28f,
@@ -87,7 +86,6 @@ class ScrollChromeController(
 
     fun onScrollDelta(deltaY: Float) {
         if (deltaY == 0f) return
-        // Reset accumulator if direction flips
         if ((deltaY < 0f && accumulatedDelta > 0f) || (deltaY > 0f && accumulatedDelta < 0f)) {
             accumulatedDelta = 0f
         }
@@ -114,9 +112,7 @@ class ScrollChromeController(
 fun rememberScrollChromeController(): ScrollChromeController = remember { ScrollChromeController() }
 
 /**
- * Material 3 Expressive Floating Header Card:
- * Rounded tonal capsule with optional decorative MaterialShapes emblem, bold title + non-truncating
- * subtitle, and pill action buttons. Glides smoothly off-screen on scroll-down and springs back on scroll-up.
+ * Material 3 Expressive Floating Header Card with cheerful gradient icon medallion.
  */
 @Composable
 fun ExpressiveFloatingHeader(
@@ -127,6 +123,7 @@ fun ExpressiveFloatingHeader(
     leadingShape: Shape = MaterialShapes.SoftBurst.toShape(),
     leadingContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     leadingContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    leadingGradient: Pair<Color, Color>? = null,
     onLeadingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {}
@@ -160,11 +157,16 @@ fun ExpressiveFloatingHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (leadingIcon != null) {
+                    val iconBgModifier = if (leadingGradient != null) {
+                        Modifier.background(Brush.linearGradient(listOf(leadingGradient.first, leadingGradient.second)))
+                    } else {
+                        Modifier.background(leadingContainerColor)
+                    }
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(leadingShape)
-                            .background(leadingContainerColor)
+                            .then(iconBgModifier)
                             .then(
                                 if (onLeadingClick != null) Modifier.clickable(onClick = onLeadingClick)
                                 else Modifier
@@ -174,8 +176,8 @@ fun ExpressiveFloatingHeader(
                         Icon(
                             imageVector = leadingIcon,
                             contentDescription = null,
-                            tint = leadingContentColor,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (leadingGradient != null) Color.White else leadingContentColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -218,14 +220,14 @@ data class FloatingNavDestination(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val badgeCount: Int = 0
+    val badgeCount: Int = 0,
+    val accentStart: Color = Color(0xFF2563EB),
+    val accentEnd: Color = Color(0xFF7C3AED)
 )
 
 /**
- * Signature Material 3 Expressive Split Floating Bottom Dock:
- * - Left: Floating rounded-pill navigation capsule with springy primaryContainer active pill
- * - Right: Detached circular expressive primary action button (e.g., Search on Today, Add on Sources)
- * Glides smoothly downward off-screen during uninterrupted reading and springs back on scroll-up.
+ * Playful Material 3 Expressive Split Floating Bottom Dock:
+ * Each destination gets its own cheerful active gradient pill + bouncy haptic tap!
  */
 @Composable
 fun ExpressiveFloatingBottomDock(
@@ -236,11 +238,13 @@ fun ExpressiveFloatingBottomDock(
     actionIcon: ImageVector,
     actionContentDescription: String,
     actionActive: Boolean = false,
+    actionGradient: Pair<Color, Color> = Color(0xFF2563EB) to Color(0xFF8B5CF6),
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val spatialSpring = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpring = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val haptic = LocalHapticFeedback.current
 
     AnimatedVisibility(
         visible = visible,
@@ -256,7 +260,6 @@ fun ExpressiveFloatingBottomDock(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Floating Pill Navigation Capsule
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
@@ -273,13 +276,8 @@ fun ExpressiveFloatingBottomDock(
                 ) {
                     destinations.forEach { dest ->
                         val selected = selectedRoute == dest.route
-                        val pillBg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            label = "navPillBg"
-                        )
                         val pillFg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selected) Color.White else dest.accentStart.copy(alpha = 0.88f),
                             label = "navPillFg"
                         )
                         val horizontalPad by animateDpAsState(
@@ -287,16 +285,22 @@ fun ExpressiveFloatingBottomDock(
                             label = "navPillPad"
                         )
 
-                        Surface(
-                            onClick = { onSelectDestination(dest) },
-                            shape = RoundedCornerShape(50),
-                            color = pillBg,
-                            contentColor = pillFg
+                        Box(
+                            modifier = Modifier
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(50))
+                                .then(
+                                    if (selected) Modifier.background(
+                                        Brush.linearGradient(listOf(dest.accentStart, dest.accentEnd))
+                                    ) else Modifier
+                                )
+                                .bouncyClickable(pressedScale = 0.93f) {
+                                    onSelectDestination(dest)
+                                }
+                                .padding(horizontal = horizontalPad),
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .height(44.dp)
-                                    .padding(horizontal = horizontalPad),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -309,6 +313,7 @@ fun ExpressiveFloatingBottomDock(
                                         Icon(
                                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                             contentDescription = dest.label,
+                                            tint = pillFg,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -316,6 +321,7 @@ fun ExpressiveFloatingBottomDock(
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                         contentDescription = dest.label,
+                                        tint = pillFg,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -325,6 +331,7 @@ fun ExpressiveFloatingBottomDock(
                                         text = dest.label,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
                                         maxLines = 1
                                     )
                                 }
@@ -336,32 +343,38 @@ fun ExpressiveFloatingBottomDock(
 
             Spacer(Modifier.width(12.dp))
 
-            // Right Detached Circular Expressive Primary Action Button
-            val actionBg by animateColorAsState(
-                targetValue = if (actionActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                label = "dockActionBg"
-            )
-            val actionFg by animateColorAsState(
-                targetValue = if (actionActive) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
-                label = "dockActionFg"
-            )
             val actionCorner by animateDpAsState(
                 targetValue = if (actionActive) 18.dp else 28.dp,
                 label = "dockActionShape"
             )
+            val buttonBrush = if (actionActive) {
+                Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFF97316)))
+            } else {
+                Brush.linearGradient(listOf(actionGradient.first, actionGradient.second))
+            }
 
             Surface(
-                onClick = onActionClick,
                 shape = RoundedCornerShape(actionCorner),
-                color = actionBg,
-                contentColor = actionFg,
+                color = Color.Transparent,
+                contentColor = Color.White,
                 shadowElevation = 10.dp,
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier
+                    .size(56.dp)
+                    .bouncyClickable(pressedScale = 0.90f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onActionClick()
+                    }
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .background(buttonBrush)
+                        .clip(RoundedCornerShape(actionCorner)),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = actionIcon,
                         contentDescription = actionContentDescription,
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -370,21 +383,19 @@ fun ExpressiveFloatingBottomDock(
     }
 }
 
-/**
- * Compact circular tonal icon button used inside Floating Expressive Headers.
- */
 @Composable
 fun HeaderPillIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     highlighted: Boolean = false,
+    tint: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val bg = if (highlighted) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-    val fg = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    val fg = tint ?: if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
+    else MaterialTheme.colorScheme.onSurface
 
     Surface(
         onClick = onClick,
@@ -397,15 +408,13 @@ fun HeaderPillIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
+                tint = fg,
                 modifier = Modifier.size(20.dp)
             )
         }
     }
 }
 
-/**
- * Compact expressive quick action popup menu shown above the detached right circle on Sources screen.
- */
 @Composable
 fun FloatingActionPopover(
     expanded: Boolean,

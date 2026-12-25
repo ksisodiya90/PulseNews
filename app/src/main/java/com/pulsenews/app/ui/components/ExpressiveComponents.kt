@@ -3,7 +3,6 @@ package com.pulsenews.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.RssFeed
@@ -31,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,8 +53,20 @@ import coil3.compose.AsyncImage
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.ui.theme.LocalHealthColors
+import com.pulsenews.app.ui.theme.PlayfulBookmarkButton
+import com.pulsenews.app.ui.theme.PlayfulPalette
+import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.util.Formatters
 import kotlin.math.abs
+
+private val AvatarGradientPairs = listOf(
+    Color(0xFF3B82F6) to Color(0xFF6366F1),
+    Color(0xFFF97316) to Color(0xFFEC4899),
+    Color(0xFF10B981) to Color(0xFF06B6D4),
+    Color(0xFF8B5CF6) to Color(0xFFD946EF),
+    Color(0xFFF59E0B) to Color(0xFFEF4444),
+    Color(0xFF0EA5E9) to Color(0xFF14B8A6)
+)
 
 @Composable
 fun ExpressiveSourceAvatar(
@@ -74,16 +82,7 @@ fun ExpressiveSourceAvatar(
         2 -> MaterialShapes.SoftBurst.toShape()
         else -> MaterialShapes.Sunny.toShape()
     }
-    val containerColor = when (abs(shapeSeed) % 3) {
-        0 -> MaterialTheme.colorScheme.primaryContainer
-        1 -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val contentColor = when (abs(shapeSeed) % 3) {
-        0 -> MaterialTheme.colorScheme.onPrimaryContainer
-        1 -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
+    val (gradStart, gradEnd) = AvatarGradientPairs[abs(shapeSeed) % AvatarGradientPairs.size]
     val initials = title.trim()
         .split(Regex("\\s+"))
         .take(2)
@@ -95,24 +94,32 @@ fun ExpressiveSourceAvatar(
         modifier = modifier
             .size(size)
             .clip(decorativeShape)
-            .background(containerColor),
+            .background(Brush.linearGradient(listOf(gradStart, gradEnd))),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = initials,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = contentColor
+            color = Color.White
         )
         if (!iconUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = iconUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
-                    .size(size * 0.56f)
+                    .size(size * 0.62f)
                     .clip(CircleShape)
-            )
+                    .background(Color.White.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = iconUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size * 0.52f)
+                        .clip(CircleShape)
+                )
+            }
         }
     }
 }
@@ -209,15 +216,19 @@ fun ExpressiveEmptyState(
     ) {
         Box(
             modifier = Modifier
-                .size(100.dp)
+                .size(104.dp)
                 .clip(MaterialShapes.SoftBurst.toShape())
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFEC4899))
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = Color.White,
                 modifier = Modifier.size(44.dp)
             )
         }
@@ -248,36 +259,51 @@ fun ExpressiveEmptyState(
 }
 
 /**
- * 1. BIG LIST / HERO MAGAZINE CARD — Material 3 Expressive editorial card with large 16:9 image,
- * vibrant container badges, bold headline, summary, and full-reader-ready indicator.
+ * 1. BIG LIST / HERO MAGAZINE CARD — Individual multi-stop gradient card with colorful
+ * category icon badge, bouncy tactile press, and popping bookmark animation.
  */
 @Composable
 fun ArticleBigCard(
     article: ArticleEntity,
     isFeatured: Boolean = false,
     noImageMode: Boolean = false,
+    colorfulCards: Boolean = true,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val readAlpha = if (article.isRead) 0.72f else 1.0f
+    val readAlpha = if (article.isRead) 0.76f else 1.0f
     val cardShape = if (isFeatured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
-    val containerColor = if (isFeatured) MaterialTheme.colorScheme.surfaceContainerHigh
+    val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
+    val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+
+    val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
+    val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = if (colorfulCards) palette.accent else MaterialTheme.colorScheme.primary
+    val borderColor = if (colorfulCards) palette.borderColor.copy(alpha = 0.65f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val fallbackBg = if (isFeatured) MaterialTheme.colorScheme.surfaceContainerHigh
     else MaterialTheme.colorScheme.surfaceContainerLow
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .clickable(onClick = onClick),
+            .bouncyClickable(onClick = onClick),
         shape = cardShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        border = BorderStroke(if (colorfulCards) 1.25.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            containerColor = if (colorfulCards) Color.Transparent else fallbackBg,
+            contentColor = titleColor
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (colorfulCards) Modifier.background(palette.brush)
+                    else Modifier
+                )
+        ) {
             if (!noImageMode && !article.imageUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
@@ -301,7 +327,7 @@ fun ArticleBigCard(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))
                                 )
                             )
                     )
@@ -310,18 +336,23 @@ fun ArticleBigCard(
                             .align(Alignment.TopStart)
                             .padding(12.dp),
                         shape = RoundedCornerShape(50),
-                        color = if (isFeatured) MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        contentColor = if (isFeatured) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
+                        color = if (colorfulCards) palette.badgeBg.copy(alpha = 0.94f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                        contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onPrimary
                     ) {
-                        Text(
-                            text = if (isFeatured) "TOP STORY · ${article.sourceCategory.uppercase()}"
-                            else (article.cityName ?: article.sourceCategory).uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = if (isFeatured) "TOP · ${(article.cityName ?: article.sourceCategory).uppercase()}"
+                                else (article.cityName ?: article.sourceCategory).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                     if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
                         Surface(
@@ -329,16 +360,16 @@ fun ArticleBigCard(
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp),
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            contentColor = accentColor
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(12.dp))
-                                Text("Reader", style = MaterialTheme.typography.labelSmall)
+                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Text("Reader", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -355,7 +386,26 @@ fun ArticleBigCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (!article.sourceIconUrl.isNullOrBlank()) {
+                    if (noImageMode || article.imageUrl.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (colorfulCards) palette.badgeBg else MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onPrimaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(12.dp))
+                                Text(
+                                    text = article.cityName ?: article.sourceCategory,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    } else if (!article.sourceIconUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = article.sourceIconUrl,
                             contentDescription = null,
@@ -367,14 +417,15 @@ fun ArticleBigCard(
                         Icon(
                             imageVector = Icons.Rounded.RssFeed,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Text(
                         text = article.sourceTitle,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -382,7 +433,7 @@ fun ArticleBigCard(
                     Text(
                         text = "· ${Formatters.relativeTime(article.publishedAt)}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = bodyColor
                     )
                 }
 
@@ -391,7 +442,7 @@ fun ArticleBigCard(
                 Text(
                     text = article.title,
                     style = if (isFeatured) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -401,13 +452,13 @@ fun ArticleBigCard(
                     Text(
                         text = article.summary,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = bodyColor,
                         maxLines = if (isFeatured) 3 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -421,33 +472,30 @@ fun ArticleBigCard(
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "${article.readTimeMinutes} min read",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = bodyColor
                         )
                         if (article.isRead) {
                             Text(
                                 text = "· Read",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = bodyColor
                             )
                         }
                     }
 
-                    IconButton(
+                    PlayfulBookmarkButton(
+                        isBookmarked = article.isBookmarked,
+                        activeTint = accentColor,
+                        inactiveTint = bodyColor,
                         onClick = onBookmarkClick,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (article.isBookmarked) "Remove bookmark" else "Save story",
-                            tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                        modifier = Modifier.size(38.dp)
+                    )
                 }
             }
         }
@@ -455,33 +503,42 @@ fun ArticleBigCard(
 }
 
 /**
- * 2. SMALL LIST CARD — Compact, scannable row showing maximum headlines per screen.
+ * 2. SMALL LIST CARD — Compact scannable row with its own cheerful gradient wash and bouncy press.
  */
 @Composable
 fun ArticleSmallListCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    colorfulCards: Boolean = true,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val readAlpha = if (article.isRead) 0.65f else 1.0f
+    val readAlpha = if (article.isRead) 0.72f else 1.0f
+    val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
+    val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+
+    val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
+    val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = if (colorfulCards) palette.accent else MaterialTheme.colorScheme.primary
+    val borderColor = if (colorfulCards) palette.borderColor.copy(alpha = 0.6f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
+            .bouncyClickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        border = BorderStroke(if (colorfulCards) 1.2.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            containerColor = if (colorfulCards) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = titleColor
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (colorfulCards) Modifier.background(palette.brush) else Modifier)
                 .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -496,6 +553,21 @@ fun ArticleSmallListCard(
                         .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 )
+            } else if (colorfulCards) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                        .background(palette.badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = categoryIcon,
+                        contentDescription = null,
+                        tint = palette.badgeFg,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             Column(
@@ -511,7 +583,8 @@ fun ArticleSmallListCard(
                     Text(
                         text = article.sourceTitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -519,7 +592,7 @@ fun ArticleSmallListCard(
                     Text(
                         text = "· ${Formatters.relativeTime(article.publishedAt)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = bodyColor,
                         maxLines = 1
                     )
                 }
@@ -527,7 +600,8 @@ fun ArticleSmallListCard(
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -539,60 +613,69 @@ fun ArticleSmallListCard(
                     Text(
                         text = "${article.cityName ?: article.sourceCategory} · ${article.readTimeMinutes}m",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = bodyColor
                     )
                     if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
                         Icon(
                             imageVector = Icons.Rounded.AutoStories,
                             contentDescription = "Reader ready",
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(12.dp)
+                            tint = accentColor,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
             }
 
-            IconButton(
+            PlayfulBookmarkButton(
+                isBookmarked = article.isBookmarked,
+                activeTint = accentColor,
+                inactiveTint = bodyColor,
                 onClick = onBookmarkClick,
+                iconSize = 19.dp,
                 modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (article.isBookmarked) "Unsave" else "Save",
-                    tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            )
         }
     }
 }
 
 /**
- * 3. UNIFORM GRID CARD — Clean 2-column balanced visual tile (adapts cleanly in No Image Mode).
+ * 3. UNIFORM GRID CARD — Clean 2-column vibrant gradient card.
  */
 @Composable
 fun ArticleGridCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    colorfulCards: Boolean = true,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val readAlpha = if (article.isRead) 0.7f else 1.0f
+    val readAlpha = if (article.isRead) 0.74f else 1.0f
+    val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
+    val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+
+    val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
+    val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = if (colorfulCards) palette.accent else MaterialTheme.colorScheme.primary
+    val borderColor = if (colorfulCards) palette.borderColor.copy(alpha = 0.65f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
+            .bouncyClickable(onClick = onClick),
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        border = BorderStroke(if (colorfulCards) 1.25.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            containerColor = if (colorfulCards) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = titleColor
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (colorfulCards) Modifier.background(palette.brush) else Modifier)
+        ) {
             if (!noImageMode) {
                 Box(
                     modifier = Modifier
@@ -611,13 +694,13 @@ fun ArticleGridCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                .background(palette.brush),
                             contentAlignment = Alignment.Center
                         ) {
                             ExpressiveSourceAvatar(
                                 title = article.sourceTitle,
                                 iconUrl = article.sourceIconUrl,
-                                size = 46.dp,
+                                size = 48.dp,
                                 shapeSeed = article.id.toInt()
                             )
                         }
@@ -627,15 +710,22 @@ fun ArticleGridCard(
                             .align(Alignment.TopStart)
                             .padding(8.dp),
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        color = if (colorfulCards) palette.badgeBg.copy(alpha = 0.92f)
+                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onSurface
                     ) {
-                        Text(
-                            text = article.cityName ?: article.sourceCategory,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(11.dp))
+                            Text(
+                                text = article.cityName ?: article.sourceCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -650,27 +740,36 @@ fun ArticleGridCard(
                 if (noImageMode) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = if (colorfulCards) palette.badgeBg else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
-                        Text(
-                            text = article.cityName ?: article.sourceCategory,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(11.dp))
+                            Text(
+                                text = article.cityName ?: article.sourceCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Text(
                     text = article.sourceTitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
                     minLines = 3,
                     maxLines = if (noImageMode) 4 else 3,
                     overflow = TextOverflow.Ellipsis
@@ -683,20 +782,17 @@ fun ArticleGridCard(
                     Text(
                         text = "${Formatters.relativeTime(article.publishedAt)} · ${article.readTimeMinutes}m",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = bodyColor,
                         maxLines = 1
                     )
-                    IconButton(
+                    PlayfulBookmarkButton(
+                        isBookmarked = article.isBookmarked,
+                        activeTint = accentColor,
+                        inactiveTint = bodyColor,
                         onClick = onBookmarkClick,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = "Save",
-                            tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                        iconSize = 17.dp,
+                        modifier = Modifier.size(30.dp)
+                    )
                 }
             }
         }
@@ -704,20 +800,23 @@ fun ArticleGridCard(
 }
 
 /**
- * 4. PINTEREST-STYLE STAGGERED MASONRY CARD — Organic varied image aspect ratios & expressive
- * tonal typographic cards for image-less stories (or when No Image Mode is active).
+ * 4. PINTEREST-STYLE STAGGERED MASONRY CARD — Each pin gets its own cheerful gradient,
+ * organic varied image aspect ratio, colorful badge, and bouncy tactile feel!
  */
 @Composable
 fun ArticlePinterestCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    colorfulCards: Boolean = true,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val readAlpha = if (article.isRead) 0.72f else 1.0f
+    val readAlpha = if (article.isRead) 0.74f else 1.0f
     val variant = abs(article.id.toInt()) % 4
     val showImage = !noImageMode && !article.imageUrl.isNullOrBlank()
+    val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
+    val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
 
     val imageAspectRatio = when (variant) {
         0 -> 0.82f
@@ -726,37 +825,28 @@ fun ArticlePinterestCard(
         else -> 0.92f
     }
 
-    val cardColor = if (showImage) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        when (variant) {
-            0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
-            1 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
-            2 -> MaterialTheme.colorScheme.surfaceContainerHigh
-            else -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.76f)
-        }
-    }
-
-    val primaryTextColor = if (showImage) MaterialTheme.colorScheme.onSurface else when (variant) {
-        0 -> MaterialTheme.colorScheme.onPrimaryContainer
-        1 -> MaterialTheme.colorScheme.onSecondaryContainer
-        2 -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
+    val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
+    val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = if (colorfulCards) palette.accent else MaterialTheme.colorScheme.primary
+    val borderColor = if (colorfulCards) palette.borderColor.copy(alpha = 0.7f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
+            .bouncyClickable(onClick = onClick),
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        border = BorderStroke(if (colorfulCards) 1.3.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = cardColor,
-            contentColor = primaryTextColor
+            containerColor = if (colorfulCards) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = titleColor
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (colorfulCards) Modifier.background(palette.brush) else Modifier)
+        ) {
             if (showImage) {
                 Box(
                     modifier = Modifier
@@ -775,16 +865,22 @@ fun ArticlePinterestCard(
                             .align(Alignment.TopStart)
                             .padding(8.dp),
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        color = if (colorfulCards) palette.badgeBg.copy(alpha = 0.94f)
+                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                        contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onSurface
                     ) {
-                        Text(
-                            text = article.cityName ?: article.sourceCategory,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(11.dp))
+                            Text(
+                                text = article.cityName ?: article.sourceCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }
@@ -796,6 +892,27 @@ fun ArticlePinterestCard(
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (!showImage) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (colorfulCards) palette.badgeBg else MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = if (colorfulCards) palette.badgeFg else MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(11.dp))
+                            Text(
+                                text = article.cityName ?: article.sourceCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -813,7 +930,7 @@ fun ArticlePinterestCard(
                         text = article.sourceTitle,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (showImage) MaterialTheme.colorScheme.primary else primaryTextColor,
+                        color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -822,8 +939,8 @@ fun ArticlePinterestCard(
                 Text(
                     text = article.title,
                     style = if (!showImage) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = primaryTextColor,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = titleColor,
                     maxLines = if (variant == 0 || !showImage) 5 else 4,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -832,7 +949,7 @@ fun ArticlePinterestCard(
                     Text(
                         text = article.summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = primaryTextColor.copy(alpha = 0.82f),
+                        color = bodyColor,
                         maxLines = if (!showImage) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -846,39 +963,35 @@ fun ArticlePinterestCard(
                     Text(
                         text = "${Formatters.relativeTime(article.publishedAt)} · ${article.readTimeMinutes}m",
                         style = MaterialTheme.typography.labelSmall,
-                        color = primaryTextColor.copy(alpha = 0.75f),
+                        color = bodyColor,
                         maxLines = 1
                     )
-                    IconButton(
+                    PlayfulBookmarkButton(
+                        isBookmarked = article.isBookmarked,
+                        activeTint = accentColor,
+                        inactiveTint = bodyColor,
                         onClick = onBookmarkClick,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (article.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = "Save",
-                            tint = if (article.isBookmarked) MaterialTheme.colorScheme.primary else primaryTextColor.copy(alpha = 0.78f),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                        iconSize = 17.dp,
+                        modifier = Modifier.size(30.dp)
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * Backwards-compatible alias.
- */
 @Composable
 fun ArticleListCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    colorfulCards: Boolean = true,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
 ) = ArticleSmallListCard(
     article = article,
     noImageMode = noImageMode,
+    colorfulCards = colorfulCards,
     onClick = onClick,
     onBookmarkClick = onBookmarkClick,
     modifier = modifier

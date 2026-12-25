@@ -48,7 +48,6 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -163,6 +162,8 @@ fun ArticleReaderScreen(
             val bodyFamily = if (useSerif) FontFamily.Serif else FontFamily.SansSerif
             val bodyFontSize = (17f * fontScale).sp
             val bodyLineHeight = (28.5f * fontScale).sp
+            val cardPalette = com.pulsenews.app.ui.theme.PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
+            val categoryIcon = com.pulsenews.app.ui.theme.PlayfulPalette.categoryIcon(article.sourceCategory)
 
             Column(
                 modifier = Modifier
@@ -181,31 +182,38 @@ fun ArticleReaderScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Category + Read Time Pills
+                // Category + Read Time Pills matched to this story's playful card palette
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = cardPalette.badgeBg,
+                        contentColor = cardPalette.badgeFg
                     ) {
-                        Text(
-                            text = article.cityName ?: article.sourceCategory,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = article.cityName ?: article.sourceCategory,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
                         Text(
                             text = "${article.readTimeMinutes} min read",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -363,17 +371,22 @@ fun ArticleReaderScreen(
             }
         }
 
-        // Persistent subtle 2.5dp top reading progress bar right below status bar — stays visible even during immersive hide!
-        LinearProgressIndicator(
-            progress = { scrollProgress },
+        // Persistent subtle 3dp multi-color gradient reading progress line right below status bar!
+        Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .height(2.5.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
-        )
+                .height(3.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(scrollProgress)
+                    .fillMaxHeight()
+                    .background(com.pulsenews.app.ui.theme.PlayfulPalette.cheerfulAccentBrush())
+            )
+        }
 
         // Auto-Hiding Material 3 Expressive Floating Reader Top Bar (explicit onSurface contentColor!)
         AnimatedVisibility(

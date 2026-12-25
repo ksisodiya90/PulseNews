@@ -37,7 +37,8 @@ data class UserPreferences(
     val readerUseSerif: Boolean = false,
     val noImageMode: Boolean = false,
     val highRefreshRate: Boolean = true,
-    val autoExtractEnabled: Boolean = true
+    val autoExtractEnabled: Boolean = true,
+    val colorfulCards: Boolean = true
 )
 
 class NewsRepository(
@@ -74,6 +75,7 @@ class NewsRepository(
         val noImageMode = prefs.getBoolean(KEY_NO_IMAGE_MODE, false)
         val highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true)
         val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
+        val colorfulCards = prefs.getBoolean(KEY_COLORFUL_CARDS, true)
         return UserPreferences(
             themeMode = themeMode,
             colorPalette = palette,
@@ -83,7 +85,8 @@ class NewsRepository(
             readerUseSerif = useSerif,
             noImageMode = noImageMode,
             highRefreshRate = highRefreshRate,
-            autoExtractEnabled = autoExtractEnabled
+            autoExtractEnabled = autoExtractEnabled,
+            colorfulCards = colorfulCards
         )
     }
 
@@ -116,6 +119,10 @@ class NewsRepository(
 
     fun saveAutoExtractEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_EXTRACT, enabled).apply()
+    }
+
+    fun saveColorfulCards(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_COLORFUL_CARDS, enabled).apply()
     }
 
     fun triggerBackgroundExtraction() {
@@ -477,5 +484,6 @@ class NewsRepository(
         private const val KEY_NO_IMAGE_MODE = "pref_no_image_mode"
         private const val KEY_HIGH_REFRESH_RATE = "pref_high_refresh_rate"
         private const val KEY_AUTO_EXTRACT = "pref_auto_extract"
+        private const val KEY_COLORFUL_CARDS = "pref_colorful_cards"
     }
 }

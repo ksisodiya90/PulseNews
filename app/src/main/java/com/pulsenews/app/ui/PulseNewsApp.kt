@@ -105,20 +105,26 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 route = ROUTE_TODAY,
                 label = "Today",
                 selectedIcon = Icons.Rounded.Newspaper,
-                unselectedIcon = Icons.Outlined.Newspaper
+                unselectedIcon = Icons.Outlined.Newspaper,
+                accentStart = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                accentEnd = androidx.compose.ui.graphics.Color(0xFF7C3AED)
             ),
             FloatingNavDestination(
                 route = ROUTE_SAVED,
                 label = "Saved",
                 selectedIcon = Icons.Rounded.Bookmarks,
-                unselectedIcon = Icons.Outlined.Bookmarks
+                unselectedIcon = Icons.Outlined.Bookmarks,
+                accentStart = androidx.compose.ui.graphics.Color(0xFFEC4899),
+                accentEnd = androidx.compose.ui.graphics.Color(0xFFF97316)
             ),
             FloatingNavDestination(
                 route = ROUTE_SETTINGS,
                 label = "Settings",
                 selectedIcon = Icons.Rounded.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
-                badgeCount = issueCount
+                badgeCount = issueCount,
+                accentStart = androidx.compose.ui.graphics.Color(0xFF059669),
+                accentEnd = androidx.compose.ui.graphics.Color(0xFF0EA5E9)
             )
         )
     }
@@ -193,6 +199,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                         SavedScreen(
                             bookmarkedArticles = uiState.bookmarkedArticles,
                             noImageMode = uiState.noImageMode,
+                            colorfulCards = uiState.colorfulCards,
                             chromeController = chromeController,
                             boundsRegistry = boundsRegistry,
                             onArticleClick = ::openArticleWithContainerTransform,
@@ -210,6 +217,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onThemeModeSelected = viewModel::setThemeMode,
                             onPaletteSelected = viewModel::setColorPalette,
                             onLayoutSelected = viewModel::setFeedLayoutMode,
+                            onColorfulCardsChange = viewModel::setColorfulCards,
                             onNoImageModeChange = viewModel::setNoImageMode,
                             onHighRefreshRateChange = viewModel::setHighRefreshRate,
                             onAutoExtractChange = viewModel::setAutoExtractEnabled,
@@ -303,7 +311,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 }
             }
 
-            // Simplified 3-Tab Material 3 Expressive Floating Pill Nav + Detached Circular Action Button
+            // Playful 3-Tab Material 3 Expressive Floating Pill Nav + Detached Colorful Action Circle
             if (isTopLevel) {
                 val dockActionIcon = when (currentRoute) {
                     ROUTE_TODAY -> if (uiState.isArticleSearchActive) Icons.Rounded.Close else Icons.Rounded.Search
@@ -317,6 +325,12 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     ROUTE_SETTINGS -> "Open RSS Sources"
                     else -> "Action"
                 }
+                val dockActionGradient = when (currentRoute) {
+                    ROUTE_TODAY -> androidx.compose.ui.graphics.Color(0xFF2563EB) to androidx.compose.ui.graphics.Color(0xFF8B5CF6)
+                    ROUTE_SAVED -> androidx.compose.ui.graphics.Color(0xFFEC4899) to androidx.compose.ui.graphics.Color(0xFFF97316)
+                    ROUTE_SETTINGS -> androidx.compose.ui.graphics.Color(0xFFF97316) to androidx.compose.ui.graphics.Color(0xFFEC4899)
+                    else -> androidx.compose.ui.graphics.Color(0xFF2563EB) to androidx.compose.ui.graphics.Color(0xFF8B5CF6)
+                }
                 val dockActionActive = currentRoute == ROUTE_TODAY && uiState.isArticleSearchActive
 
                 ExpressiveFloatingBottomDock(
@@ -327,6 +341,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     actionIcon = dockActionIcon,
                     actionContentDescription = dockActionLabel,
                     actionActive = dockActionActive,
+                    actionGradient = dockActionGradient,
                     onActionClick = {
                         when (currentRoute) {
                             ROUTE_TODAY -> {

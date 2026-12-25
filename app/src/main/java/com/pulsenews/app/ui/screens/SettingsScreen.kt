@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,9 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -38,7 +42,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.RssFeed
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Card
@@ -61,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -75,10 +80,13 @@ import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.ThemeMode
 import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.ScrollChromeController
+import com.pulsenews.app.ui.theme.ColorfulIconBadge
 import com.pulsenews.app.ui.theme.LocalHealthColors
+import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.theme.palettePreview
 import com.pulsenews.app.ui.viewmodel.PulseUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     uiState: PulseUiState,
@@ -88,6 +96,7 @@ fun SettingsScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onPaletteSelected: (AppColorPalette) -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
+    onColorfulCardsChange: (Boolean) -> Unit,
     onNoImageModeChange: (Boolean) -> Unit,
     onHighRefreshRateChange: (Boolean) -> Unit,
     onAutoExtractChange: (Boolean) -> Unit,
@@ -120,21 +129,26 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. RSS Sources & Feed Health Hub Card
+            // 1. Vibrant RSS Sources & Feed Health Hub Card
             item(key = "sources_hub") {
                 Card(
-                    onClick = onOpenSources,
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bouncyClickable(onClick = onOpenSources)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFFF97316), Color(0xFFEC4899), Color(0xFF8B5CF6))
+                                )
+                            )
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -147,13 +161,13 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(MaterialShapes.Sunny.toShape())
-                                    .background(MaterialTheme.colorScheme.primary),
+                                    .background(Color.White.copy(alpha = 0.24f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.RssFeed,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    tint = Color.White,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -162,19 +176,19 @@ fun SettingsScreen(
                                     text = "RSS Sources & Health",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = Color.White
                                 )
                                 Text(
                                     text = "${uiState.sources.size} feeds · ${uiState.healthyCount} healthy" +
                                         if (issueCount > 0) " · $issueCount issues" else "",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    color = Color.White.copy(alpha = 0.9f)
                                 )
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = "Open RSS Sources",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = Color.White
                             )
                         }
 
@@ -185,8 +199,8 @@ fun SettingsScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (issueCount == 0) healthColors.healthyContainer else healthColors.errorContainer,
-                                contentColor = if (issueCount == 0) healthColors.onHealthyContainer else healthColors.onErrorContainer
+                                color = Color.White.copy(alpha = 0.22f),
+                                contentColor = Color.White
                             ) {
                                 Text(
                                     text = if (issueCount == 0) "All Feeds Operational" else "$issueCount Feed Issues",
@@ -196,24 +210,44 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(Modifier.weight(1f))
-                            FilledTonalButton(
+                            Surface(
                                 onClick = onCheckAllHealth,
                                 shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                color = Color.White,
+                                contentColor = Color(0xFF9D174D)
                             ) {
-                                Icon(Icons.Rounded.MonitorHeart, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Check Health", style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Rounded.MonitorHeart, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text("Check Health", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 2. Appearance & Theme Section
+            // 2. Appearance & Playful Theme Section
             item(key = "appearance") {
-                SettingsSectionCard(title = "APPEARANCE & THEME") {
-                    // Display Mode
+                SettingsSectionCard(title = "APPEARANCE & COLORS") {
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        badgeStart = Color(0xFFEC4899),
+                        badgeEnd = Color(0xFFF59E0B),
+                        title = "Colorful Gradient Cards",
+                        subtitle = "Give every article card its own vibrant cheerful gradient",
+                        checked = uiState.colorfulCards,
+                        onCheckedChange = onColorfulCardsChange
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -221,6 +255,7 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "System",
                             icon = Icons.Rounded.BrightnessAuto,
+                            iconTint = Color(0xFF3B82F6),
                             selected = uiState.themeMode == ThemeMode.SYSTEM,
                             onClick = { onThemeModeSelected(ThemeMode.SYSTEM) },
                             modifier = Modifier.weight(1f)
@@ -228,6 +263,7 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "Light",
                             icon = Icons.Rounded.LightMode,
+                            iconTint = Color(0xFFF59E0B),
                             selected = uiState.themeMode == ThemeMode.LIGHT,
                             onClick = { onThemeModeSelected(ThemeMode.LIGHT) },
                             modifier = Modifier.weight(1f)
@@ -235,6 +271,7 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "Dark",
                             icon = Icons.Rounded.DarkMode,
+                            iconTint = Color(0xFF8B5CF6),
                             selected = uiState.themeMode == ThemeMode.DARK,
                             onClick = { onThemeModeSelected(ThemeMode.DARK) },
                             modifier = Modifier.weight(1f)
@@ -242,6 +279,7 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "AMOLED",
                             icon = Icons.Rounded.Contrast,
+                            iconTint = Color(0xFF10B981),
                             selected = uiState.themeMode == ThemeMode.AMOLED,
                             onClick = { onThemeModeSelected(ThemeMode.AMOLED) },
                             modifier = Modifier.weight(1f)
@@ -250,13 +288,12 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Color Palette",
+                        text = "App Color Palette",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(8.dp))
 
-                    // 2 rows x 3 cols of tactile M3E color swatches
                     val palettes = AppColorPalette.entries
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         palettes.chunked(3).forEach { rowItems ->
@@ -305,13 +342,15 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Reading & Performance Section
+            // 3. Reading & Performance Section (each row has its own vibrant gradient icon badge!)
             item(key = "reading_performance") {
                 SettingsSectionCard(title = "READING & PERFORMANCE") {
                     SettingsSwitchRow(
                         icon = Icons.Rounded.HideImage,
+                        badgeStart = Color(0xFF10B981),
+                        badgeEnd = Color(0xFF06B6D4),
                         title = "No Image Mode",
-                        subtitle = "Pure text editorial view · saves mobile data",
+                        subtitle = "Pure text colorful cards · saves mobile data",
                         checked = uiState.noImageMode,
                         onCheckedChange = onNoImageModeChange
                     )
@@ -323,6 +362,8 @@ fun SettingsScreen(
 
                     SettingsSwitchRow(
                         icon = Icons.Rounded.Speed,
+                        badgeStart = Color(0xFF8B5CF6),
+                        badgeEnd = Color(0xFFD946EF),
                         title = "High Refresh Rate",
                         subtitle = if (uiState.detectedMaxRefreshHz > 60) {
                             if (uiState.highRefreshRate) "Fluid ${uiState.detectedMaxRefreshHz} Hz display mode active"
@@ -341,6 +382,8 @@ fun SettingsScreen(
 
                     SettingsSwitchRow(
                         icon = Icons.Rounded.AutoStories,
+                        badgeStart = Color(0xFF0EA5E9),
+                        badgeEnd = Color(0xFF2563EB),
                         title = "Auto-Extract Full Articles",
                         subtitle = "Background worker caches full stories for offline reading",
                         checked = uiState.autoExtractEnabled,
@@ -363,7 +406,6 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
 
-                    // Reader Typography
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -413,6 +455,8 @@ fun SettingsScreen(
                 SettingsSectionCard(title = "NEWS & STORAGE") {
                     SettingsActionRow(
                         icon = Icons.Rounded.LocationCity,
+                        badgeStart = Color(0xFFF59E0B),
+                        badgeEnd = Color(0xFFEF4444),
                         title = "Local News City",
                         subtitle = uiState.selectedCity,
                         onClick = onOpenCityPicker
@@ -423,6 +467,8 @@ fun SettingsScreen(
                     )
                     SettingsActionRow(
                         icon = Icons.Rounded.DoneAll,
+                        badgeStart = Color(0xFF3B82F6),
+                        badgeEnd = Color(0xFF6366F1),
                         title = "Mark All Stories Read",
                         subtitle = "${uiState.articles.count { !it.isRead }} unread stories",
                         onClick = onMarkAllRead
@@ -433,43 +479,76 @@ fun SettingsScreen(
                     )
                     SettingsActionRow(
                         icon = Icons.Rounded.CleaningServices,
+                        badgeStart = Color(0xFFEC4899),
+                        badgeEnd = Color(0xFFF43F5E),
                         title = "Clear Cached Articles",
-                        subtitle = "Frees storage while preserving saved bookmarks & sources",
+                        subtitle = "Frees storage while preserving bookmarks & sources",
                         onClick = onClearCache
                     )
                 }
             }
 
-            // 5. About & Security Footer
+            // 5. Verified Security & Privacy Shield Card
             item(key = "about_security") {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                Card(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(
+                        containerColor = healthColors.healthyContainer.copy(alpha = 0.55f),
+                        contentColor = healthColors.onHealthyContainer
+                    ),
+                    border = BorderStroke(1.dp, healthColors.healthy.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "PulseNews v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ColorfulIconBadge(
+                                icon = Icons.Rounded.Shield,
+                                startColor = Color(0xFF059669),
+                                endColor = Color(0xFF14B8A6),
+                                size = 42.dp,
+                                shape = MaterialShapes.SoftBurst.toShape()
                             )
-                            Text(
-                                text = "On-device RSS reader · HTTPS-only · SSRF-protected · No accounts or tracking",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column {
+                                Text(
+                                    text = "Security & Privacy Shield",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = healthColors.onHealthyContainer
+                                )
+                                Text(
+                                    text = "PulseNews v${BuildConfig.VERSION_NAME} · 100% on-device",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = healthColors.onHealthyContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("HTTPS-Only", "SSRF Shield", "Safe URI Filter", "2 MB Guard", "No Backup").forEach { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = healthColors.healthyContainer,
+                                    contentColor = healthColors.onHealthyContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(13.dp))
+                                        Text(tag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -479,11 +558,10 @@ fun SettingsScreen(
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible,
             title = "Settings",
-            subtitle = "Theme, sources & preferences",
+            subtitle = "Colors, sources & preferences",
             leadingIcon = Icons.Rounded.Tune,
             leadingShape = MaterialShapes.Cookie9Sided.toShape(),
-            leadingContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            leadingGradient = Color(0xFF10B981) to Color(0xFF0EA5E9),
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }
@@ -523,6 +601,8 @@ private fun SettingsSectionCard(
 @Composable
 private fun SettingsSwitchRow(
     icon: ImageVector,
+    badgeStart: Color,
+    badgeEnd: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -535,11 +615,13 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
+        ColorfulIconBadge(
+            icon = icon,
+            startColor = badgeStart,
+            endColor = badgeEnd,
+            size = 38.dp,
+            iconSize = 19.dp,
+            shape = MaterialShapes.Cookie9Sided.toShape()
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -560,6 +642,8 @@ private fun SettingsSwitchRow(
 @Composable
 private fun SettingsActionRow(
     icon: ImageVector,
+    badgeStart: Color,
+    badgeEnd: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit
@@ -568,16 +652,18 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
+        ColorfulIconBadge(
+            icon = icon,
+            startColor = badgeStart,
+            endColor = badgeEnd,
+            size = 38.dp,
+            iconSize = 19.dp,
+            shape = MaterialShapes.Clover4Leaf.toShape()
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -603,6 +689,7 @@ private fun SettingsActionRow(
 private fun SettingsThemeTile(
     label: String,
     icon: ImageVector,
+    iconTint: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -617,7 +704,7 @@ private fun SettingsThemeTile(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .border(1.5.dp, borderColor, MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
+            .bouncyClickable(pressedScale = 0.95f, onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         color = bg,
         contentColor = fg
@@ -627,7 +714,12 @@ private fun SettingsThemeTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(19.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) fg else iconTint,
+                modifier = Modifier.size(20.dp)
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -655,7 +747,7 @@ private fun SettingsPaletteSwatch(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
             .border(2.dp, borderColor, MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
+            .bouncyClickable(pressedScale = 0.95f, onClick = onClick),
         shape = MaterialTheme.shapes.large,
         color = bg,
         contentColor = MaterialTheme.colorScheme.onSurface

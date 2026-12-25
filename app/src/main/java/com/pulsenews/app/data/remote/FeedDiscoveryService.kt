@@ -359,7 +359,7 @@ class FeedDiscoveryService(
             if (!UrlSecurity.isSafeNetworkTarget(normalized)) return emptyList()
             val request = Request.Builder()
                 .url(normalized)
-                .header("User-Agent", "PulseNews/4.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/5.0 (Android RSS Reader)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
