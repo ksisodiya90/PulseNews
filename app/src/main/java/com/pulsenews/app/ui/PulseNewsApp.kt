@@ -1,5 +1,8 @@
 package com.pulsenews.app.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -31,11 +34,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -45,12 +50,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.ui.components.ActiveArticleTransform
+import com.pulsenews.app.ui.components.DailyDigestAndArchiveSheet
 import com.pulsenews.app.ui.components.ExpandableArticleContainerOverlay
 import com.pulsenews.app.ui.components.ExpressiveFloatingBottomDock
 import com.pulsenews.app.ui.components.FloatingActionPopover
 import com.pulsenews.app.ui.components.FloatingActionPopoverItem
 import com.pulsenews.app.ui.components.FloatingNavDestination
 import com.pulsenews.app.ui.components.MarketWatchlistSheet
+import com.pulsenews.app.ui.components.TopicControlsSheet
 import com.pulsenews.app.ui.components.rememberArticleBoundsRegistry
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
@@ -61,22 +68,31 @@ import com.pulsenews.app.ui.screens.SavedScreen
 import com.pulsenews.app.ui.screens.SearchFeedsBottomSheet
 import com.pulsenews.app.ui.screens.SettingsScreen
 import com.pulsenews.app.ui.screens.SourcesScreen
+import com.pulsenews.app.ui.util.rememberArticleAudioController
 import com.pulsenews.app.ui.viewmodel.PulseViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.charset.StandardCharsets
 
 private const val ROUTE_TODAY = "today"
 private const val ROUTE_SAVED = "saved"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SOURCES = "sources"
+private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
 @Composable
 fun PulseNewsApp(viewModel: PulseViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val snackbarHostState = remember { SnackbarHostState() }
     val chromeController = rememberScrollChromeController()
     val boundsRegistry = rememberArticleBoundsRegistry()
+    val audioController = rememberArticleAudioController()
 
     var activeArticleTransform by remember { mutableStateOf<ActiveArticleTransform?>(null) }
     var readerExpandProgress by remember { mutableFloatStateOf(0f) }
@@ -85,7 +101,83 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
     var showCustomUrlSheet by rememberSaveable { mutableStateOf(false) }
     var showCityPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showWatchlistSheet by rememberSaveable { mutableStateOf(false) }
+    var showTopicControlsSheet by rememberSaveable { mutableStateOf(false) }
+    var showDailyDigestSheet by rememberSaveable { mutableStateOf(false) }
     var sourcesActionPopoverExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Cross-Device Sync & OPML Storage Access Framework Launchers
+    fun writeTextToUri(uri: Uri, content: String, successMsg: String) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(StandardCharsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            viewModel.notifyUser(if (ok) successMsg else "Could not save file")
+        }
+    }
+
+    fun readBoundedTextFromUri(uri: Uri, onRead: (String) -> Unit) {
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = input.readNBytes(MAX_IMPORT_BYTES)
+                        String(bytes, StandardCharsets.UTF_8)
+                    }
+                }.getOrNull()
+            }
+            if (!text.isNullOrBlank()) {
+                onRead(text)
+            } else {
+                viewModel.notifyUser("Selected file was empty or unreadable")
+            }
+        }
+    }
+
+    val exportSyncLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val json = viewModel.generateSyncSnapshotExport()
+                writeTextToUri(uri, json, "Exported PulseNews Sync Snapshot (.json)")
+            }
+        }
+    }
+
+    val importSyncLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            readBoundedTextFromUri(uri) { json ->
+                viewModel.importSyncSnapshotText(json)
+            }
+        }
+    }
+
+    val exportOpmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/xml")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val opml = viewModel.generateOpmlExport()
+                writeTextToUri(uri, opml, "Exported OPML subscriptions (.opml)")
+            }
+        }
+    }
+
+    val importOpmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            readBoundedTextFromUri(uri) { xml ->
+                viewModel.importOpmlText(xml)
+            }
+        }
+    }
 
     LaunchedEffect(currentRoute) {
         chromeController.show()
@@ -146,14 +238,12 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         )
     }
 
-    // Root Surface guarantees valid LocalContentColor (onBackground) across Light, Dark, and AMOLED everywhere!
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle background depth scale when an article card expands to fullscreen
             val backgroundScale = 1f - (readerExpandProgress * 0.035f)
             Box(
                 modifier = Modifier
@@ -173,11 +263,16 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             uiState = uiState,
                             chromeController = chromeController,
                             boundsRegistry = boundsRegistry,
+                            audioController = audioController,
                             onRefresh = { viewModel.refreshAllFeeds() },
                             onRefreshMarkets = { viewModel.refreshMarketQuotes(silent = false) },
                             onOpenWatchlistSheet = { showWatchlistSheet = true },
                             onRemoveMarketItem = viewModel::removeMarketWatchItem,
                             onOpenDiscoverFeeds = { showSearchSheet = true },
+                            onOpenTopicControls = { showTopicControlsSheet = true },
+                            onOpenDailyDigest = { showDailyDigestSheet = true },
+                            onCommitRecentSearch = viewModel::commitRecentSearch,
+                            onClearRecentSearches = viewModel::clearRecentSearches,
                             onScopeSelected = viewModel::selectScope,
                             onOpenCityPicker = { showCityPickerSheet = true },
                             onLayoutSelected = viewModel::setFeedLayoutMode,
@@ -198,10 +293,18 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     composable(ROUTE_SAVED) {
                         SavedScreen(
                             bookmarkedArticles = uiState.bookmarkedArticles,
+                            filteredArticles = uiState.filteredBookmarkedArticles,
+                            availableReadingLists = uiState.availableReadingLists,
+                            selectedReadingList = uiState.selectedReadingListFilter,
                             noImageMode = uiState.noImageMode,
+                            dataSaverMode = uiState.dataSaverMode,
                             colorfulCards = uiState.colorfulCards,
                             chromeController = chromeController,
                             boundsRegistry = boundsRegistry,
+                            onSelectReadingList = viewModel::selectReadingListFilter,
+                            onSaveToReadingList = viewModel::saveArticleToReadingList,
+                            onCreateReadingList = viewModel::createCustomReadingList,
+                            onExportSyncSnapshot = { exportSyncLauncher.launch("PulseNews-Sync.json") },
                             onArticleClick = ::openArticleWithContainerTransform,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onExploreFeed = { navigateTopLevel(ROUTE_TODAY) }
@@ -220,13 +323,22 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onColorfulCardsChange = viewModel::setColorfulCards,
                             onShowMarketTickerChange = viewModel::setShowMarketTicker,
                             onOpenWatchlistSheet = { showWatchlistSheet = true },
+                            onOpenTopicControls = { showTopicControlsSheet = true },
+                            onPersonalizedRankingChange = viewModel::setPersonalizedRanking,
+                            onGroupClustersChange = viewModel::setGroupStoryClusters,
                             onNoImageModeChange = viewModel::setNoImageMode,
+                            onDataSaverModeChange = viewModel::setDataSaverMode,
+                            onWifiOnlyOfflineChange = viewModel::setWifiOnlyOfflineSync,
+                            onDownloadCommutePack = viewModel::downloadOfflineCommutePack,
                             onHighRefreshRateChange = viewModel::setHighRefreshRate,
                             onAutoExtractChange = viewModel::setAutoExtractEnabled,
-                            onRunBackgroundExtractNow = viewModel::triggerFullArticleBackgroundSync,
                             onFontScaleChange = viewModel::setReaderFontScale,
                             onUseSerifChange = viewModel::setReaderUseSerif,
                             onOpenCityPicker = { showCityPickerSheet = true },
+                            onExportSyncSnapshot = { exportSyncLauncher.launch("PulseNews-Sync.json") },
+                            onImportSyncSnapshot = { importSyncLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            onExportOpml = { exportOpmlLauncher.launch("PulseNews-Feeds.opml") },
+                            onImportOpml = { importOpmlLauncher.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) },
                             onMarkAllRead = viewModel::markAllRead,
                             onClearCache = viewModel::clearCachedArticles
                         )
@@ -254,7 +366,6 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 }
             }
 
-            // Sources sub-screen floating Add action + popover (since bottom dock hides on sub-screens)
             if (currentRoute == ROUTE_SOURCES && activeArticleTransform == null) {
                 FloatingActionPopover(
                     expanded = sourcesActionPopoverExpanded && chromeController.isVisible,
@@ -315,7 +426,6 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 }
             }
 
-            // Playful 3-Tab Material 3 Expressive Floating Pill Nav + Detached Colorful Action Circle
             if (isTopLevel) {
                 val dockActionIcon = when (currentRoute) {
                     ROUTE_TODAY -> if (uiState.isArticleSearchActive) Icons.Rounded.Close else Icons.Rounded.Search
@@ -329,12 +439,6 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     ROUTE_SETTINGS -> "Open RSS Sources"
                     else -> "Action"
                 }
-                val dockActionGradient = when (currentRoute) {
-                    ROUTE_TODAY -> androidx.compose.ui.graphics.Color(0xFF2563EB) to androidx.compose.ui.graphics.Color(0xFF8B5CF6)
-                    ROUTE_SAVED -> androidx.compose.ui.graphics.Color(0xFFEC4899) to androidx.compose.ui.graphics.Color(0xFFF97316)
-                    ROUTE_SETTINGS -> androidx.compose.ui.graphics.Color(0xFFF97316) to androidx.compose.ui.graphics.Color(0xFFEC4899)
-                    else -> androidx.compose.ui.graphics.Color(0xFF2563EB) to androidx.compose.ui.graphics.Color(0xFF8B5CF6)
-                }
                 val dockActionActive = currentRoute == ROUTE_TODAY && uiState.isArticleSearchActive
 
                 ExpressiveFloatingBottomDock(
@@ -345,7 +449,6 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     actionIcon = dockActionIcon,
                     actionContentDescription = dockActionLabel,
                     actionActive = dockActionActive,
-                    actionGradient = dockActionGradient,
                     onActionClick = {
                         when (currentRoute) {
                             ROUTE_TODAY -> {
@@ -360,7 +463,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 )
             }
 
-            // Fluid Card-to-Fullscreen Expand & Back-Shrink Article Reader Overlay (works across all 4 layouts!)
+            // Fluid Card-to-Fullscreen Expand & Back-Shrink Article Reader Overlay
             activeArticleTransform?.let { transform ->
                 val article by viewModel.observeArticle(transform.articleId)
                     .collectAsStateWithLifecycle(initialValue = null)
@@ -378,18 +481,21 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                         article = article,
                         isExtractingFullArticle = transform.articleId in uiState.extractingArticleIds,
                         noImageMode = uiState.noImageMode,
+                        dataSaverMode = uiState.dataSaverMode,
                         fontScale = uiState.readerFontScale,
                         useSerif = uiState.readerUseSerif,
+                        availableReadingLists = uiState.availableReadingLists,
+                        audioController = audioController,
                         onRequestExtractFull = viewModel::ensureFullArticleExtracted,
                         onBack = onRequestClose,
                         onToggleBookmark = viewModel::toggleBookmark,
+                        onSaveToReadingList = viewModel::saveArticleToReadingList,
                         onFontScaleChange = viewModel::setReaderFontScale,
                         onUseSerifChange = viewModel::setReaderUseSerif
                     )
                 }
             }
 
-            // Snackbar positioned cleanly above the floating dock / reader pill
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -421,6 +527,32 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
             onRemoveItem = viewModel::removeMarketWatchItem,
             onResetDefaults = viewModel::resetMarketWatchlist,
             onDismiss = { showWatchlistSheet = false }
+        )
+    }
+
+    if (showTopicControlsSheet) {
+        TopicControlsSheet(
+            personalizedRanking = uiState.personalizedRanking,
+            groupStoryClusters = uiState.groupStoryClusters,
+            followedTopics = uiState.followedTopics,
+            mutedKeywords = uiState.mutedKeywords,
+            mutedHiddenCount = uiState.mutedHiddenCount,
+            onPersonalizedRankingChange = viewModel::setPersonalizedRanking,
+            onGroupClustersChange = viewModel::setGroupStoryClusters,
+            onToggleFollowTopic = viewModel::toggleFollowTopic,
+            onAddMutedKeyword = viewModel::addMutedKeyword,
+            onRemoveMutedKeyword = viewModel::removeMutedKeyword,
+            onDismiss = { showTopicControlsSheet = false }
+        )
+    }
+
+    if (showDailyDigestSheet) {
+        DailyDigestAndArchiveSheet(
+            quickDigest = uiState.quickDigest,
+            dailyArchives = uiState.dailyArchives,
+            audioController = audioController,
+            onOpenArticle = { art -> openArticleWithContainerTransform(art, 26f) },
+            onDismiss = { showDailyDigestSheet = false }
         )
     }
 

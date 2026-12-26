@@ -1,0 +1,183 @@
+package com.pulsenews.app
+
+import com.pulsenews.app.data.local.ArticleEntity
+import com.pulsenews.app.data.local.RssSourceEntity
+import com.pulsenews.app.data.remote.ArticleExtractor
+import com.pulsenews.app.data.remote.LocalCityCatalog
+import com.pulsenews.app.data.remote.LocalEditionType
+import com.pulsenews.app.data.sync.PulseSyncManager
+import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
+import com.pulsenews.app.domain.model.MarketAssetType
+import com.pulsenews.app.domain.model.MarketWatchItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class NewsIntelligenceAndSyncTest {
+
+    private fun sampleArticle(
+        id: Long,
+        sourceId: Long,
+        sourceTitle: String,
+        title: String,
+        summary: String = "Detailed reporting on $title with verified facts. Analysts noted major market impact across regions.",
+        category: String = "Tech",
+        publishedAt: Long = System.currentTimeMillis(),
+        readingList: String = "Saved",
+        isBookmarked: Boolean = false
+    ) = ArticleEntity(
+        id = id,
+        sourceId = sourceId,
+        sourceTitle = sourceTitle,
+        sourceIconUrl = null,
+        sourceCategory = category,
+        guid = "guid_$id",
+        title = title,
+        link = "https://example.com/story/$id?utm_source=twitter&id=$id&fbclid=xyz",
+        summary = summary,
+        contentText = summary,
+        author = "Desk",
+        imageUrl = null,
+        publishedAt = publishedAt,
+        readTimeMinutes = 3,
+        isBookmarked = isBookmarked,
+        readingList = readingList
+    )
+
+    @Test
+    fun clustersSameEventAcrossDifferentOutletsWithoutMergingSameOutlet() {
+        val now = System.currentTimeMillis()
+        val a1 = sampleArticle(1, 10, "The Hindu", "ISRO launches Gaganyaan orbital crew module test from Sriharikota", publishedAt = now)
+        val a2 = sampleArticle(2, 20, "NDTV", "Gaganyaan orbital crew module test launched by ISRO at Sriharikota", publishedAt = now - 3_600_000L)
+        val a3 = sampleArticle(3, 10, "The Hindu", "ISRO Gaganyaan orbital crew module test analysis and timeline", publishedAt = now - 1_800_000L)
+        val a4 = sampleArticle(4, 30, "BBC World", "European Central Bank holds benchmark interest rates steady", publishedAt = now)
+
+        val clusters = NewsIntelligenceEngine.clusterStories(listOf(a1, a2, a3, a4))
+        val isroCluster = clusters.first { it.lead.id == 1L }
+        assertEquals(2, isroCluster.outletCount)
+        assertTrue(isroCluster.outletNames.containsAll(listOf("The Hindu", "NDTV")))
+        // Same-outlet follow-up (id=3) must NOT be swallowed into sourceId=10's cluster
+        assertTrue(clusters.any { it.lead.id == 3L })
+        // Unrelated BBC article stays in its own cluster
+        assertEquals(1, clusters.first { it.lead.id == 4L }.outletCount)
+    }
+
+    @Test
+    fun appliesMutesAndRanksFollowedTopicsWithSourceDiversity() {
+        val now = System.currentTimeMillis()
+        val muted = sampleArticle(1, 1, "TechDaily", "Celebrity gossip spoiler alert", publishedAt = now)
+        val followed = sampleArticle(2, 2, "SpaceNews", "Breakthrough Quantum AI satellite mission approved", publishedAt = now - 7_200_000L)
+        val regular1 = sampleArticle(3, 3, "Wire", "Local municipal road paving schedule released", publishedAt = now - 600_000L)
+        val regular2 = sampleArticle(4, 3, "Wire", "Municipal bus route timetable revised", publishedAt = now - 900_000L)
+
+        val (kept, hidden) = NewsIntelligenceEngine.applyMutes(listOf(muted, followed, regular1, regular2), setOf("spoiler"))
+        assertEquals(1, hidden)
+        assertEquals(3, kept.size)
+
+        val ranked = NewsIntelligenceEngine.rankForYou(kept, followedTopics = setOf("Quantum", "AI"), nowMs = now)
+        assertEquals(2L, ranked.first().id)
+    }
+
+    @Test
+    fun stripsTrackingParamsAndFormatsCleanQuoteExcerpt() {
+        val cleaned = NewsIntelligenceEngine.cleanShareUrl(
+            "https://www.thehindu.com/news/story.ece?id=42&utm_source=rss&fbclid=abc123&gclid=999"
+        )
+        assertEquals("https://www.thehindu.com/news/story.ece?id=42", cleaned)
+
+        val formatted = NewsIntelligenceEngine.formatCleanQuoteShare(
+            quoteText = "Solar capacity reached a new milestone.",
+            articleTitle = "Clean Energy Milestone",
+            sourceTitle = "The Hindu",
+            articleUrl = "https://www.thehindu.com/energy?utm_medium=social",
+            includeCleanLink = true
+        )
+        assertTrue(formatted.contains("“Solar capacity reached a new milestone.”"))
+        assertTrue(formatted.contains("https://www.thehindu.com/energy"))
+        assertFalse(formatted.contains("utm_medium"))
+    }
+
+    @Test
+    fun buildsDailyArchivesAndQuickDigestAcrossDays() {
+        val now = System.currentTimeMillis()
+        val yesterday = now - TimeUnit.DAYS.toMillis(1)
+        val articles = listOf(
+            sampleArticle(1, 1, "The Hindu", "RBI holds repo rate steady in quarterly review", publishedAt = now),
+            sampleArticle(2, 2, "Livemint", "Gold prices climb on safe-haven demand", publishedAt = yesterday)
+        )
+
+        val archives = NewsIntelligenceEngine.buildDailyArchives(articles, emptySet(), nowMs = now)
+        assertEquals(2, archives.size)
+        assertEquals("Today's Briefing", archives[0].dayLabel)
+        assertEquals("Yesterday's Briefing", archives[1].dayLabel)
+
+        val digest = NewsIntelligenceEngine.buildQuickDigest(articles, emptySet())
+        assertEquals(2, digest.size)
+        assertTrue(digest.first().conciseSummary.isNotBlank())
+    }
+
+    @Test
+    fun opmlAndCrossDeviceSyncSnapshotRoundTripSecurely() {
+        val sources = listOf(
+            RssSourceEntity(
+                id = 1,
+                title = "The Hindu & Partners",
+                feedUrl = "https://www.thehindu.com/news/national/feeder/default.rss",
+                siteUrl = "https://www.thehindu.com",
+                category = "India"
+            )
+        )
+        val opml = PulseSyncManager.exportOpml(sources)
+        val parsedOpml = PulseSyncManager.parseOpml(opml)
+        assertEquals(1, parsedOpml.size)
+        assertEquals("The Hindu & Partners", parsedOpml[0].title)
+        assertEquals("India", parsedOpml[0].category)
+
+        val bookmarks = listOf(
+            sampleArticle(10, 1, "The Hindu", "Deep Dive on Space", readingList = "Weekend Deep Reads", isBookmarked = true)
+        )
+        val watchlist = listOf(
+            MarketWatchItem("GOLD_INR_10G", "Gold 24K", "GOLD", MarketAssetType.METAL, "10g", "₹", "Bullion")
+        )
+        val json = PulseSyncManager.exportSnapshotJson(
+            sources = sources,
+            bookmarks = bookmarks,
+            selectedLocalEdition = "Karnataka",
+            followedTopics = setOf("AI", "Space"),
+            mutedKeywords = setOf("Clickbait"),
+            marketWatchlist = watchlist
+        )
+        val restored = PulseSyncManager.parseSnapshotJson(json)
+        assertNotNull(restored)
+        assertEquals("Karnataka", restored!!.selectedLocalEdition)
+        assertTrue("Space" in restored.followedTopics)
+        assertTrue("Clickbait" in restored.mutedKeywords)
+        assertEquals(1, restored.savedBookmarks.size)
+        assertEquals("Weekend Deep Reads", restored.savedBookmarks[0].readingList)
+        assertEquals(1, restored.marketWatchlist.size)
+    }
+
+    @Test
+    fun localCatalogCoversCitiesStatesRegionsAndExtractsEmbeddedVideo() {
+        assertTrue(LocalCityCatalog.editionsByType(LocalEditionType.CITY).size >= 15)
+        assertTrue(LocalCityCatalog.editionsByType(LocalEditionType.STATE).size >= 10)
+        assertTrue(LocalCityCatalog.editionsByType(LocalEditionType.REGION).size >= 6)
+        assertTrue(LocalCityCatalog.feedsForCity("Karnataka").isNotEmpty())
+        assertTrue(LocalCityCatalog.feedsForCity("Europe").isNotEmpty())
+
+        val html = """
+            <html><head><title>Video Story</title></head><body>
+            <article>
+              <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"></iframe>
+              <p>This is a full-length editorial news paragraph covering an important technological launch with rich context and details for readers.</p>
+              <p>Engineers confirmed the mission telemetry stayed nominal throughout every ascent phase and payload deployment step.</p>
+            </article></body></html>
+        """.trimIndent()
+        val extracted = ArticleExtractor().extractFromHtml(html, "https://example.com/article")
+        assertNotNull(extracted)
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", extracted!!.mediaVideoUrl)
+    }
+}

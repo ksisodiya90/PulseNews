@@ -20,7 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
@@ -58,6 +60,7 @@ import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.theme.playfulGentleFloat
 import com.pulsenews.app.ui.util.Formatters
+import com.pulsenews.app.ui.util.rememberAdaptiveImageModel
 import kotlin.math.abs
 
 private val AvatarGradientPairs = listOf(
@@ -265,7 +268,11 @@ fun ArticleBigCard(
     article: ArticleEntity,
     isFeatured: Boolean = false,
     noImageMode: Boolean = false,
+    dataSaverMode: Boolean = false,
     colorfulCards: Boolean = true,
+    clusterOutletCount: Int = 1,
+    clusterOutletNames: List<String> = emptyList(),
+    onCompareCoverage: (() -> Unit)? = null,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -274,6 +281,7 @@ fun ArticleBigCard(
     val cardShape = if (isFeatured) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
     val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
     val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+    val adaptiveImage = rememberAdaptiveImageModel(article.imageUrl, dataSaverMode, isHero = isFeatured)
 
     val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
     val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -315,7 +323,7 @@ fun ArticleBigCard(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     AsyncImage(
-                        model = article.imageUrl,
+                        model = adaptiveImage,
                         contentDescription = article.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -358,7 +366,7 @@ fun ArticleBigCard(
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp),
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                             contentColor = accentColor
                         ) {
                             Row(
@@ -366,8 +374,8 @@ fun ArticleBigCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Text("Reader", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Rounded.OfflinePin, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Text("Offline", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -456,6 +464,31 @@ fun ArticleBigCard(
                     )
                 }
 
+                if (clusterOutletCount >= 2 && onCompareCoverage != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f, onClick = onCompareCoverage)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.CompareArrows, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = "Compare $clusterOutletCount outlets · ${clusterOutletNames.take(3).joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(8.dp))
 
                 Row(
@@ -501,13 +534,16 @@ fun ArticleBigCard(
 }
 
 /**
- * 2. SMALL LIST CARD — Compact scannable row with its own cheerful gradient wash and bouncy press.
+ * 2. SMALL LIST CARD — Compact scannable row with subtle tint, multi-source pill, and bouncy press.
  */
 @Composable
 fun ArticleSmallListCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    dataSaverMode: Boolean = false,
     colorfulCards: Boolean = true,
+    clusterOutletCount: Int = 1,
+    onCompareCoverage: (() -> Unit)? = null,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -515,6 +551,7 @@ fun ArticleSmallListCard(
     val readAlpha = if (article.isRead) 0.72f else 1.0f
     val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
     val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+    val adaptiveImage = rememberAdaptiveImageModel(article.imageUrl, dataSaverMode, isHero = false)
 
     val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
     val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -543,7 +580,7 @@ fun ArticleSmallListCard(
         ) {
             if (!noImageMode && !article.imageUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = article.imageUrl,
+                    model = adaptiveImage,
                     contentDescription = article.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -615,11 +652,26 @@ fun ArticleSmallListCard(
                     )
                     if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = "Reader ready",
+                            imageVector = Icons.Rounded.OfflinePin,
+                            contentDescription = "Offline ready",
                             tint = accentColor,
                             modifier = Modifier.size(13.dp)
                         )
+                    }
+                    if (clusterOutletCount >= 2 && onCompareCoverage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.bouncyClickable(pressedScale = 0.92f, onClick = onCompareCoverage)
+                        ) {
+                            Text(
+                                text = "+${clusterOutletCount - 1} outlets",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -643,7 +695,10 @@ fun ArticleSmallListCard(
 fun ArticleGridCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    dataSaverMode: Boolean = false,
     colorfulCards: Boolean = true,
+    clusterOutletCount: Int = 1,
+    onCompareCoverage: (() -> Unit)? = null,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -651,6 +706,7 @@ fun ArticleGridCard(
     val readAlpha = if (article.isRead) 0.74f else 1.0f
     val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
     val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+    val adaptiveImage = rememberAdaptiveImageModel(article.imageUrl, dataSaverMode, isHero = false)
 
     val titleColor = if (colorfulCards) palette.titleColor else MaterialTheme.colorScheme.onSurface
     val bodyColor = if (colorfulCards) palette.bodyColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -683,7 +739,7 @@ fun ArticleGridCard(
                 ) {
                     if (!article.imageUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = article.imageUrl,
+                            model = adaptiveImage,
                             contentDescription = article.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -722,6 +778,24 @@ fun ArticleGridCard(
                                 text = article.cityName ?: article.sourceCategory,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (clusterOutletCount >= 2 && onCompareCoverage != null) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .bouncyClickable(pressedScale = 0.90f, onClick = onCompareCoverage),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = "$clusterOutletCount outlets",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -798,14 +872,17 @@ fun ArticleGridCard(
 }
 
 /**
- * 4. PINTEREST-STYLE STAGGERED MASONRY CARD — Each pin gets its own cheerful gradient,
- * organic varied image aspect ratio, colorful badge, and bouncy tactile feel!
+ * 4. PINTEREST-STYLE STAGGERED MASONRY CARD — Organic varied image aspect ratio,
+ * subtle editorial tint, multi-source pill, and bouncy tactile feel.
  */
 @Composable
 fun ArticlePinterestCard(
     article: ArticleEntity,
     noImageMode: Boolean = false,
+    dataSaverMode: Boolean = false,
     colorfulCards: Boolean = true,
+    clusterOutletCount: Int = 1,
+    onCompareCoverage: (() -> Unit)? = null,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -815,6 +892,7 @@ fun ArticlePinterestCard(
     val showImage = !noImageMode && !article.imageUrl.isNullOrBlank()
     val palette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
     val categoryIcon = PlayfulPalette.categoryIcon(article.sourceCategory)
+    val adaptiveImage = rememberAdaptiveImageModel(article.imageUrl, dataSaverMode, isHero = false)
 
     val imageAspectRatio = when (variant) {
         0 -> 0.82f
@@ -853,11 +931,29 @@ fun ArticlePinterestCard(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     AsyncImage(
-                        model = article.imageUrl,
+                        model = adaptiveImage,
                         contentDescription = article.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (clusterOutletCount >= 2 && onCompareCoverage != null) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .bouncyClickable(pressedScale = 0.90f, onClick = onCompareCoverage),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = "$clusterOutletCount outlets",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)

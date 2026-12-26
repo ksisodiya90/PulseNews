@@ -99,12 +99,21 @@ import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.components.trackArticleBounds
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.ui.text.input.ImeAction
+import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
+import com.pulsenews.app.ui.components.AudioMiniPlayerBar
+import com.pulsenews.app.ui.components.CompareCoverageSheet
 import com.pulsenews.app.ui.components.MarketQuoteDetailSheet
 import com.pulsenews.app.ui.components.MarketTickerStrip
 import com.pulsenews.app.ui.theme.PlayfulPalette
+import com.pulsenews.app.ui.util.ArticleAudioController
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
 import com.pulsenews.app.ui.viewmodel.ArticleSortOrder
@@ -117,11 +126,16 @@ fun NewsFeedScreen(
     uiState: PulseUiState,
     chromeController: ScrollChromeController,
     boundsRegistry: ArticleBoundsRegistry,
+    audioController: ArticleAudioController,
     onRefresh: () -> Unit,
     onRefreshMarkets: () -> Unit,
     onOpenWatchlistSheet: () -> Unit,
     onRemoveMarketItem: (String) -> Unit,
     onOpenDiscoverFeeds: () -> Unit,
+    onOpenTopicControls: () -> Unit,
+    onOpenDailyDigest: () -> Unit,
+    onCommitRecentSearch: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
@@ -141,17 +155,18 @@ fun NewsFeedScreen(
     val pullRefreshState = rememberPullToRefreshState()
     val todayLabel = remember { Formatters.todayHeaderDate() }
     val greeting = remember { PlayfulPalette.timeOfDayGreeting() }
-    val filteredArticles = uiState.filteredArticles
+    val clusters = uiState.storyClusters
     val activeSource = uiState.selectedSourceId?.let { id ->
         uiState.sources.firstOrNull { it.id == id }
     }
     var showSmartFiltersSheet by remember { mutableStateOf(false) }
     var selectedMarketItem by remember { mutableStateOf<MarketWatchItem?>(null) }
+    var selectedClusterForCompare by remember { mutableStateOf<StoryCluster?>(null) }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val feedTopPadding = statusBarTop + 86.dp
-    val feedBottomPadding = navBarBottom + 96.dp
+    val feedBottomPadding = navBarBottom + if (audioController.isActive) 172.dp else 96.dp
 
     val headerTitle = when {
         activeSource != null -> activeSource.title
@@ -162,8 +177,8 @@ fun NewsFeedScreen(
     }
 
     val headerSubtitle = when {
-        activeSource != null -> "${filteredArticles.size} stories"
-        uiState.selectedScope == NewsScope.LOCAL -> "Local News · ${filteredArticles.size} stories"
+        activeSource != null -> "${clusters.size} stories"
+        uiState.selectedScope == NewsScope.LOCAL -> "Local Edition · ${clusters.size} stories"
         uiState.selectedScope == NewsScope.INDIA -> "$greeting · India"
         uiState.selectedScope == NewsScope.INTERNATIONAL -> "$greeting · World"
         else -> "$greeting · $todayLabel"
@@ -231,10 +246,14 @@ fun NewsFeedScreen(
                         uiState = uiState,
                         activeSourceTitle = activeSource?.title,
                         onSearchQueryChange = onSearchQueryChange,
+                        onCommitRecentSearch = onCommitRecentSearch,
+                        onClearRecentSearches = onClearRecentSearches,
                         onMarketQuoteClick = { item, _ -> selectedMarketItem = item },
                         onRefreshMarkets = onRefreshMarkets,
                         onOpenWatchlistSheet = onOpenWatchlistSheet,
                         onOpenDiscoverFeeds = onOpenDiscoverFeeds,
+                        onOpenTopicControls = onOpenTopicControls,
+                        onOpenDailyDigest = onOpenDailyDigest,
                         onScopeSelected = onScopeSelected,
                         onOpenCityPicker = onOpenCityPicker,
                         onLayoutSelected = onLayoutSelected,
@@ -257,8 +276,8 @@ fun NewsFeedScreen(
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.LocationOn,
                             title = "No cached news for ${uiState.selectedCity}",
-                            subtitle = "Tap refresh or choose another city to load live local headlines.",
-                            actionLabel = "Choose City",
+                            subtitle = "Tap refresh or choose another city, state, or region to load live local headlines.",
+                            actionLabel = "Choose Edition",
                             onAction = onOpenCityPicker
                         )
                     } else {
@@ -290,27 +309,41 @@ fun NewsFeedScreen(
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 item(key = "header") { headerContent() }
-                                if (filteredArticles.isEmpty()) {
+                                if (clusters.isEmpty()) {
                                     item(key = "empty") { emptyContent() }
                                 } else {
-                                    val first = filteredArticles.first()
+                                    val firstCluster = clusters.first()
+                                    val first = firstCluster.lead
                                     item(key = "featured_${first.id}") {
                                         ArticleBigCard(
                                             article = first,
                                             isFeatured = true,
                                             noImageMode = uiState.noImageMode,
+                                            dataSaverMode = uiState.dataSaverMode,
                                             colorfulCards = uiState.colorfulCards,
+                                            clusterOutletCount = firstCluster.outletCount,
+                                            clusterOutletNames = firstCluster.outletNames,
+                                            onCompareCoverage = if (firstCluster.outletCount >= 2) {
+                                                { selectedClusterForCompare = firstCluster }
+                                            } else null,
                                             onClick = { onArticleClick(first, 34f) },
                                             onBookmarkClick = { onBookmarkClick(first.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, first.id)
                                         )
                                     }
-                                    items(filteredArticles.drop(1), key = { it.id }) { article ->
+                                    items(clusters.drop(1), key = { it.lead.id }) { cluster ->
+                                        val article = cluster.lead
                                         ArticleBigCard(
                                             article = article,
                                             isFeatured = false,
                                             noImageMode = uiState.noImageMode,
+                                            dataSaverMode = uiState.dataSaverMode,
                                             colorfulCards = uiState.colorfulCards,
+                                            clusterOutletCount = cluster.outletCount,
+                                            clusterOutletNames = cluster.outletNames,
+                                            onCompareCoverage = if (cluster.outletCount >= 2) {
+                                                { selectedClusterForCompare = cluster }
+                                            } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -332,14 +365,20 @@ fun NewsFeedScreen(
                                 verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 item(key = "header") { headerContent() }
-                                if (filteredArticles.isEmpty()) {
+                                if (clusters.isEmpty()) {
                                     item(key = "empty") { emptyContent() }
                                 } else {
-                                    items(filteredArticles, key = { it.id }) { article ->
+                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                        val article = cluster.lead
                                         ArticleSmallListCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            dataSaverMode = uiState.dataSaverMode,
                                             colorfulCards = uiState.colorfulCards,
+                                            clusterOutletCount = cluster.outletCount,
+                                            onCompareCoverage = if (cluster.outletCount >= 2) {
+                                                { selectedClusterForCompare = cluster }
+                                            } else null,
                                             onClick = { onArticleClick(article, 20f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -363,14 +402,20 @@ fun NewsFeedScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "header", span = { GridItemSpan(2) }) { headerContent() }
-                                if (filteredArticles.isEmpty()) {
+                                if (clusters.isEmpty()) {
                                     item(key = "empty", span = { GridItemSpan(2) }) { emptyContent() }
                                 } else {
-                                    items(filteredArticles, key = { it.id }) { article ->
+                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                        val article = cluster.lead
                                         ArticleGridCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            dataSaverMode = uiState.dataSaverMode,
                                             colorfulCards = uiState.colorfulCards,
+                                            clusterOutletCount = cluster.outletCount,
+                                            onCompareCoverage = if (cluster.outletCount >= 2) {
+                                                { selectedClusterForCompare = cluster }
+                                            } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -394,14 +439,20 @@ fun NewsFeedScreen(
                                 verticalItemSpacing = 10.dp
                             ) {
                                 item(key = "header", span = StaggeredGridItemSpan.FullLine) { headerContent() }
-                                if (filteredArticles.isEmpty()) {
+                                if (clusters.isEmpty()) {
                                     item(key = "empty", span = StaggeredGridItemSpan.FullLine) { emptyContent() }
                                 } else {
-                                    items(filteredArticles, key = { it.id }) { article ->
+                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                        val article = cluster.lead
                                         ArticlePinterestCard(
                                             article = article,
                                             noImageMode = uiState.noImageMode,
+                                            dataSaverMode = uiState.dataSaverMode,
                                             colorfulCards = uiState.colorfulCards,
+                                            clusterOutletCount = cluster.outletCount,
+                                            onCompareCoverage = if (cluster.outletCount >= 2) {
+                                                { selectedClusterForCompare = cluster }
+                                            } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
                                             modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
@@ -415,7 +466,17 @@ fun NewsFeedScreen(
             }
         }
 
-        // Cheerful Floating Expressive Header Card with vibrant gradient emblem
+        // Floating Audio Mini-Player above bottom dock when narrating a Daily Briefing
+        AnimatedVisibility(
+            visible = audioController.isActive,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 86.dp)
+        ) {
+            AudioMiniPlayerBar(audioController = audioController)
+        }
+
+        // Refined Floating Expressive Header Card with spinning emblem + Digest & Refresh buttons
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible || uiState.isArticleSearchActive,
             title = headerTitle,
@@ -426,6 +487,12 @@ fun NewsFeedScreen(
             onLeadingClick = if (uiState.selectedScope == NewsScope.LOCAL) onOpenCityPicker else null,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
+            HeaderPillIconButton(
+                icon = Icons.Rounded.Headphones,
+                contentDescription = "Daily Digest & Audio Briefing",
+                tint = headerGradient.first,
+                onClick = onOpenDailyDigest
+            )
             HeaderPillIconButton(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "Refresh feeds",
@@ -456,6 +523,14 @@ fun NewsFeedScreen(
             onDismiss = { selectedMarketItem = null }
         )
     }
+
+    selectedClusterForCompare?.let { cluster ->
+        CompareCoverageSheet(
+            cluster = cluster,
+            onOpenArticle = { art -> onArticleClick(art, 26f) },
+            onDismiss = { selectedClusterForCompare = null }
+        )
+    }
 }
 
 @Composable
@@ -463,10 +538,14 @@ private fun FeedHeaderControls(
     uiState: PulseUiState,
     activeSourceTitle: String?,
     onSearchQueryChange: (String) -> Unit,
+    onCommitRecentSearch: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onMarketQuoteClick: (MarketWatchItem, MarketQuote?) -> Unit,
     onRefreshMarkets: () -> Unit,
     onOpenWatchlistSheet: () -> Unit,
     onOpenDiscoverFeeds: () -> Unit,
+    onOpenTopicControls: () -> Unit,
+    onOpenDailyDigest: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
@@ -485,22 +564,48 @@ private fun FeedHeaderControls(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
-            OutlinedTextField(
-                value = uiState.articleSearchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search headlines, topics, or cities…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (uiState.articleSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = uiState.articleSearchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Search headlines, full text, topics, or outlets…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (uiState.articleSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { onCommitRecentSearch(uiState.articleSearchQuery) }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (uiState.recentSearches.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(uiState.recentSearches, key = { "rec_$it" }) { recent ->
+                            FilterChip(
+                                selected = uiState.articleSearchQuery.equals(recent, true),
+                                onClick = { onSearchQueryChange(recent) },
+                                label = { Text(recent) },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                        item(key = "clear_recent") {
+                            TextButton(onClick = onClearRecentSearches) {
+                                Text("Clear")
+                            }
                         }
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
+            }
         }
 
         // Live Horizontal Scrolling Market & Bullion Ticker (Stocks, Indices, Gold & Silver)
@@ -690,6 +795,45 @@ private fun FeedHeaderControls(
             )
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "topics_for_you_chip") {
+                    val topicLabel = buildString {
+                        append(if (uiState.personalizedRanking) "For You" else "Topics")
+                        if (uiState.followedTopics.isNotEmpty()) append(" · ${uiState.followedTopics.size}")
+                        if (uiState.mutedHiddenCount > 0) append(" · ${uiState.mutedHiddenCount} muted")
+                    }
+                    FilterChip(
+                        selected = uiState.personalizedRanking || uiState.followedTopics.isNotEmpty() || uiState.mutedKeywords.isNotEmpty(),
+                        onClick = onOpenTopicControls,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(topicLabel) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+
+                item(key = "daily_digest_chip") {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenDailyDigest,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Briefings & Archive") },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+
                 if (uiState.availableCategories.size > 2) {
                     items(uiState.availableCategories, key = { it }) { category ->
                         val catPalette = PlayfulPalette.categoryGradient(category)

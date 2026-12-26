@@ -11,6 +11,8 @@ import com.pulsenews.app.data.remote.FeedStarterPack
 import com.pulsenews.app.data.remote.LocalCityCatalog
 import com.pulsenews.app.data.remote.MarketDataService
 import com.pulsenews.app.data.remote.RssNetworkService
+import com.pulsenews.app.data.remote.RssParser
+import com.pulsenews.app.data.sync.PulseSyncManager
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
@@ -44,7 +46,15 @@ data class UserPreferences(
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
     val colorfulCards: Boolean = true,
-    val showMarketTicker: Boolean = true
+    val showMarketTicker: Boolean = true,
+    val personalizedRanking: Boolean = true,
+    val groupStoryClusters: Boolean = true,
+    val dataSaverMode: Boolean = false,
+    val wifiOnlyOfflineSync: Boolean = true,
+    val followedTopics: Set<String> = emptySet(),
+    val mutedKeywords: Set<String> = emptySet(),
+    val customReadingLists: List<String> = emptyList(),
+    val recentSearches: List<String> = emptyList()
 )
 
 class NewsRepository(
@@ -61,6 +71,7 @@ class NewsRepository(
     val sourcesFlow: Flow<List<RssSourceEntity>> = sourceDao.observeAllSources()
     val articlesFlow: Flow<List<ArticleEntity>> = articleDao.observeAllArticles()
     val bookmarkedArticlesFlow: Flow<List<ArticleEntity>> = articleDao.observeBookmarkedArticles()
+    val offlineReadyCountFlow: Flow<Int> = articleDao.observeOfflineReadyCount()
 
     fun observeArticle(articleId: Long): Flow<ArticleEntity?> = articleDao.observeArticleById(articleId)
 
@@ -84,6 +95,14 @@ class NewsRepository(
         val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
         val colorfulCards = prefs.getBoolean(KEY_COLORFUL_CARDS, true)
         val showMarketTicker = prefs.getBoolean(KEY_SHOW_MARKET_TICKER, true)
+        val personalizedRanking = prefs.getBoolean(KEY_PERSONALIZED_RANKING, true)
+        val groupStoryClusters = prefs.getBoolean(KEY_GROUP_CLUSTERS, true)
+        val dataSaverMode = prefs.getBoolean(KEY_DATA_SAVER, false)
+        val wifiOnlyOfflineSync = prefs.getBoolean(KEY_WIFI_ONLY_SYNC, true)
+        val followedTopics = loadStringList(KEY_FOLLOWED_TOPICS).toSet()
+        val mutedKeywords = loadStringList(KEY_MUTED_KEYWORDS).toSet()
+        val customReadingLists = loadStringList(KEY_CUSTOM_READING_LISTS)
+        val recentSearches = loadStringList(KEY_RECENT_SEARCHES)
         return UserPreferences(
             themeMode = themeMode,
             colorPalette = palette,
@@ -95,8 +114,34 @@ class NewsRepository(
             highRefreshRate = highRefreshRate,
             autoExtractEnabled = autoExtractEnabled,
             colorfulCards = colorfulCards,
-            showMarketTicker = showMarketTicker
+            showMarketTicker = showMarketTicker,
+            personalizedRanking = personalizedRanking,
+            groupStoryClusters = groupStoryClusters,
+            dataSaverMode = dataSaverMode,
+            wifiOnlyOfflineSync = wifiOnlyOfflineSync,
+            followedTopics = followedTopics,
+            mutedKeywords = mutedKeywords,
+            customReadingLists = customReadingLists,
+            recentSearches = recentSearches
         )
+    }
+
+    private fun loadStringList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveStringList(key: String, values: Collection<String>) {
+        val arr = JSONArray()
+        values.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
     }
 
     fun saveThemeMode(mode: ThemeMode) {
@@ -136,6 +181,38 @@ class NewsRepository(
 
     fun saveShowMarketTicker(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_MARKET_TICKER, enabled).apply()
+    }
+
+    fun savePersonalizedRanking(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PERSONALIZED_RANKING, enabled).apply()
+    }
+
+    fun saveGroupStoryClusters(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GROUP_CLUSTERS, enabled).apply()
+    }
+
+    fun saveDataSaverMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+    }
+
+    fun saveWifiOnlyOfflineSync(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIFI_ONLY_SYNC, enabled).apply()
+    }
+
+    fun saveFollowedTopics(topics: Set<String>) {
+        saveStringList(KEY_FOLLOWED_TOPICS, topics)
+    }
+
+    fun saveMutedKeywords(keywords: Set<String>) {
+        saveStringList(KEY_MUTED_KEYWORDS, keywords)
+    }
+
+    fun saveCustomReadingLists(lists: List<String>) {
+        saveStringList(KEY_CUSTOM_READING_LISTS, lists)
+    }
+
+    fun saveRecentSearches(searches: List<String>) {
+        saveStringList(KEY_RECENT_SEARCHES, searches.take(8))
     }
 
     // --- Market Watchlist & Cached Quotes ---
@@ -193,8 +270,33 @@ class NewsRepository(
         return marketDataService.searchSymbols(query)
     }
 
-    fun triggerBackgroundExtraction() {
-        FullArticleSyncWorker.enqueue(appContext)
+    fun triggerBackgroundExtraction(limit: Int = 18, forceImmediate: Boolean = false) {
+        val wifiOnly = if (forceImmediate) false else loadPreferences().wifiOnlyOfflineSync
+        FullArticleSyncWorker.enqueue(
+            context = appContext,
+            wifiOnly = wifiOnly,
+            limit = limit,
+            replaceExisting = forceImmediate
+        )
+    }
+
+    suspend fun downloadOfflineCommutePack(limit: Int = 28): Int = withContext(Dispatchers.IO) {
+        val pending = articleDao.getArticlesNeedingFullContent(limit = limit)
+        if (pending.isEmpty()) return@withContext 0
+        val limiter = Semaphore(3)
+        val count = AtomicInteger(0)
+        coroutineScope {
+            pending.map { article ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
+                        if (runCatching { extractFullArticle(article.id) }.getOrDefault(false)) {
+                            count.incrementAndGet()
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        count.get()
     }
 
     suspend fun clearCachedArticles() = withContext(Dispatchers.IO) {
@@ -265,7 +367,7 @@ class NewsRepository(
             }.awaitAll().sum()
         }
 
-        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
         addedArticles
     }
 
@@ -283,7 +385,7 @@ class NewsRepository(
             }
         }.awaitAll()
         val totalNew = newCounts.sum()
-        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
         totalNew
     }
 
@@ -368,7 +470,8 @@ class NewsRepository(
                     fullContentText = extracted.fullText,
                     readTimeMinutes = extracted.readTimeMinutes,
                     fallbackImageUrl = extracted.heroImageUrl,
-                    fallbackAuthor = extracted.author
+                    fallbackAuthor = extracted.author,
+                    mediaVideoUrl = extracted.mediaVideoUrl
                 )
                 true
             } else {
@@ -378,7 +481,8 @@ class NewsRepository(
                     fullContentText = article.fullContentText ?: article.contentText,
                     readTimeMinutes = article.readTimeMinutes,
                     fallbackImageUrl = extracted?.heroImageUrl,
-                    fallbackAuthor = extracted?.author
+                    fallbackAuthor = extracted?.author,
+                    mediaVideoUrl = extracted?.mediaVideoUrl
                 )
                 false
             }
@@ -491,7 +595,7 @@ class NewsRepository(
             )
         }
         articleDao.insertIgnore(articleEntities)
-        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
         Result.success(saved)
     }
 
@@ -517,7 +621,7 @@ class NewsRepository(
         }
         val saved = entity.copy(id = newId)
         refreshSingleSourceInternal(saved)
-        if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+        if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
         Result.success(sourceDao.getById(newId) ?: saved)
     }
 
@@ -553,7 +657,7 @@ class NewsRepository(
                     }
                 }.awaitAll()
             }
-            if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+            if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
         }
         insertedSources.size
     }
@@ -566,6 +670,11 @@ class NewsRepository(
         articleDao.toggleBookmark(articleId)
     }
 
+    suspend fun saveArticleToReadingList(articleId: Long, listName: String) = withContext(Dispatchers.IO) {
+        val clean = listName.trim().ifBlank { "Saved" }
+        articleDao.saveToReadingList(articleId, clean)
+    }
+
     suspend fun markRead(articleId: Long) = withContext(Dispatchers.IO) {
         articleDao.setRead(articleId, true)
     }
@@ -576,6 +685,119 @@ class NewsRepository(
 
     suspend fun searchDiscoverableFeeds(query: String): List<DiscoveredFeed> {
         return discoveryService.searchFeeds(query)
+    }
+
+    // --- Cross-Device Sync & OPML Import / Export ---
+
+    suspend fun exportOpml(): String = withContext(Dispatchers.IO) {
+        PulseSyncManager.exportOpml(sourceDao.getAllSources())
+    }
+
+    suspend fun importOpml(opmlXml: String): Int = withContext(Dispatchers.IO) {
+        val parsed = PulseSyncManager.parseOpml(opmlXml)
+        var added = 0
+        parsed.forEach { feed ->
+            if (sourceDao.getByFeedUrl(feed.feedUrl) == null) {
+                val id = sourceDao.insert(
+                    RssSourceEntity(
+                        title = feed.title,
+                        feedUrl = feed.feedUrl,
+                        siteUrl = feed.siteUrl,
+                        description = feed.description,
+                        category = feed.category,
+                        region = feed.region.name,
+                        iconUrl = RssParser.faviconUrl(feed.siteUrl.ifBlank { feed.feedUrl })
+                    )
+                )
+                if (id != -1L) added++
+            }
+        }
+        if (added > 0) refreshAllFeeds()
+        added
+    }
+
+    suspend fun exportSyncSnapshot(): String = withContext(Dispatchers.IO) {
+        val p = loadPreferences()
+        PulseSyncManager.exportSnapshotJson(
+            sources = sourceDao.getAllSources(),
+            bookmarks = articleDao.getBookmarkedArticles(),
+            selectedLocalEdition = p.selectedCity,
+            followedTopics = p.followedTopics,
+            mutedKeywords = p.mutedKeywords,
+            marketWatchlist = loadMarketWatchlist()
+        )
+    }
+
+    suspend fun importSyncSnapshot(jsonString: String): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        val snapshot = PulseSyncManager.parseSnapshotJson(jsonString) ?: return@withContext null
+        var addedSources = 0
+        snapshot.sources.forEach { feed ->
+            if (sourceDao.getByFeedUrl(feed.feedUrl) == null) {
+                val id = sourceDao.insert(
+                    RssSourceEntity(
+                        title = feed.title,
+                        feedUrl = feed.feedUrl,
+                        siteUrl = feed.siteUrl,
+                        description = feed.description,
+                        category = feed.category,
+                        region = feed.region.name,
+                        cityName = feed.cityName,
+                        iconUrl = RssParser.faviconUrl(feed.siteUrl.ifBlank { feed.feedUrl })
+                    )
+                )
+                if (id != -1L) addedSources++
+            }
+        }
+
+        // Restore preferences, topics, mutes, watchlist, and local edition
+        val existingPrefs = loadPreferences()
+        saveFollowedTopics(existingPrefs.followedTopics + snapshot.followedTopics)
+        saveMutedKeywords(existingPrefs.mutedKeywords + snapshot.mutedKeywords)
+        if (snapshot.marketWatchlist.isNotEmpty()) {
+            saveMarketWatchlist(snapshot.marketWatchlist)
+        }
+        if (snapshot.selectedLocalEdition.isNotBlank()) {
+            prefs.edit().putString(KEY_SELECTED_CITY, snapshot.selectedLocalEdition).apply()
+        }
+
+        // Restore custom reading lists referenced by synced bookmarks
+        val extraLists = snapshot.savedBookmarks.map { it.readingList }.distinct()
+            .filter { it !in com.pulsenews.app.domain.engine.NewsIntelligenceEngine.defaultReadingLists }
+        if (extraLists.isNotEmpty()) {
+            saveCustomReadingLists((existingPrefs.customReadingLists + extraLists).distinct())
+        }
+
+        // Ensure a local sync source exists for restored bookmarks not yet in DB
+        val allSources = sourceDao.getAllSources()
+        val fallbackSourceId = allSources.firstOrNull()?.id
+        var restoredBookmarks = 0
+        if (fallbackSourceId != null && snapshot.savedBookmarks.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val bmEntities = snapshot.savedBookmarks.mapIndexed { idx, bm ->
+                ArticleEntity(
+                    sourceId = fallbackSourceId,
+                    sourceTitle = bm.sourceTitle,
+                    sourceIconUrl = null,
+                    sourceCategory = "Saved",
+                    guid = "sync_${bm.link.ifBlank { bm.title }.hashCode()}",
+                    title = bm.title,
+                    link = bm.link,
+                    summary = bm.summary,
+                    contentText = bm.summary,
+                    author = null,
+                    imageUrl = null,
+                    publishedAt = now - idx * 1000L,
+                    readTimeMinutes = 3,
+                    isBookmarked = true,
+                    readingList = bm.readingList
+                )
+            }
+            val ids = articleDao.insertIgnore(bmEntities)
+            restoredBookmarks = ids.count { it != -1L }
+        }
+
+        if (addedSources > 0) refreshAllFeeds()
+        addedSources to restoredBookmarks
     }
 
     companion object {
@@ -593,5 +815,13 @@ class NewsRepository(
         private const val KEY_SHOW_MARKET_TICKER = "pref_show_market_ticker"
         private const val KEY_MARKET_WATCHLIST = "pref_market_watchlist_v1"
         private const val KEY_MARKET_QUOTES_CACHE = "pref_market_quotes_cache_v1"
+        private const val KEY_PERSONALIZED_RANKING = "pref_personalized_ranking"
+        private const val KEY_GROUP_CLUSTERS = "pref_group_clusters"
+        private const val KEY_DATA_SAVER = "pref_data_saver_mode"
+        private const val KEY_WIFI_ONLY_SYNC = "pref_wifi_only_sync"
+        private const val KEY_FOLLOWED_TOPICS = "pref_followed_topics"
+        private const val KEY_MUTED_KEYWORDS = "pref_muted_keywords"
+        private const val KEY_CUSTOM_READING_LISTS = "pref_custom_reading_lists"
+        private const val KEY_RECENT_SEARCHES = "pref_recent_searches"
     }
 }

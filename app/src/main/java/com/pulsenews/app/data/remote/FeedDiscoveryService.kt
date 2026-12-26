@@ -593,7 +593,7 @@ class FeedDiscoveryService(
 
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "PulseNews/6.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/7.0 (Android RSS Reader)")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -658,7 +658,7 @@ class FeedDiscoveryService(
             if (!UrlSecurity.isSafeNetworkTarget(normalized)) return emptyList()
             val request = Request.Builder()
                 .url(normalized)
-                .header("User-Agent", "PulseNews/6.0 (Android RSS Reader)")
+                .header("User-Agent", "PulseNews/7.0 (Android RSS Reader)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()

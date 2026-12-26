@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.pulsenews.app.PulseNewsApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -17,8 +18,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * Background WorkManager worker that automatically fetches and caches full readable article
- * bodies for recent RSS items so they open instantly in the in-app Reader without leaving the app.
+ * Background WorkManager worker that pre-downloads full readable articles for offline reading
+ * and commutes. Respects the user's Wi-Fi-only preference (NetworkType.UNMETERED) and supports
+ * deeper on-demand Commute Pack downloads.
  */
 class FullArticleSyncWorker(
     appContext: Context,
@@ -28,7 +30,8 @@ class FullArticleSyncWorker(
     override suspend fun doWork(): Result = coroutineScope {
         val app = applicationContext as? PulseNewsApplication ?: return@coroutineScope Result.success()
         val repository = app.repository
-        val pending = repository.getArticlesNeedingFullContent(limit = 16)
+        val limit = inputData.getInt(KEY_LIMIT, DEFAULT_LIMIT).coerceIn(6, 40)
+        val pending = repository.getArticlesNeedingFullContent(limit = limit)
         if (pending.isEmpty()) return@coroutineScope Result.success()
 
         val limiter = Semaphore(2)
@@ -45,20 +48,29 @@ class FullArticleSyncWorker(
 
     companion object {
         private const val UNIQUE_WORK_NAME = "pulsenews_full_article_sync"
+        private const val KEY_LIMIT = "extract_limit"
+        private const val DEFAULT_LIMIT = 18
 
-        fun enqueue(context: Context) {
+        fun enqueue(
+            context: Context,
+            wifiOnly: Boolean = false,
+            limit: Int = DEFAULT_LIMIT,
+            replaceExisting: Boolean = false
+        ) {
+            val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(networkType)
                 .build()
 
             val request = OneTimeWorkRequestBuilder<FullArticleSyncWorker>()
                 .setConstraints(constraints)
+                .setInputData(workDataOf(KEY_LIMIT to limit))
                 .build()
 
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork(
                     UNIQUE_WORK_NAME,
-                    ExistingWorkPolicy.KEEP,
+                    if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
                     request
                 )
         }

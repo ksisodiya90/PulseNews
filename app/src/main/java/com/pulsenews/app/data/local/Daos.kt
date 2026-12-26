@@ -60,11 +60,17 @@ interface RssSourceDao {
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY publishedAt DESC LIMIT 400")
+    @Query("SELECT * FROM articles ORDER BY publishedAt DESC LIMIT 500")
     fun observeAllArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isBookmarked = 1 ORDER BY publishedAt DESC")
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE isBookmarked = 1 ORDER BY publishedAt DESC")
+    suspend fun getBookmarkedArticles(): List<ArticleEntity>
+
+    @Query("SELECT COUNT(*) FROM articles WHERE fullContentFetched = 1")
+    fun observeOfflineReadyCount(): Flow<Int>
 
     @Query("SELECT * FROM articles WHERE id = :articleId LIMIT 1")
     fun observeArticleById(articleId: Long): Flow<ArticleEntity?>
@@ -85,7 +91,8 @@ interface ArticleDao {
             fullContentFetched = 1,
             readTimeMinutes = :readTimeMinutes,
             imageUrl = COALESCE(imageUrl, :fallbackImageUrl),
-            author = COALESCE(author, :fallbackAuthor)
+            author = COALESCE(author, :fallbackAuthor),
+            mediaVideoUrl = COALESCE(:mediaVideoUrl, mediaVideoUrl)
         WHERE id = :articleId
         """
     )
@@ -94,7 +101,8 @@ interface ArticleDao {
         fullContentText: String?,
         readTimeMinutes: Int,
         fallbackImageUrl: String?,
-        fallbackAuthor: String?
+        fallbackAuthor: String?,
+        mediaVideoUrl: String? = null
     )
 
     @Query("UPDATE articles SET isRead = :isRead WHERE id = :articleId")
@@ -102,6 +110,9 @@ interface ArticleDao {
 
     @Query("UPDATE articles SET isBookmarked = NOT isBookmarked WHERE id = :articleId")
     suspend fun toggleBookmark(articleId: Long)
+
+    @Query("UPDATE articles SET isBookmarked = 1, readingList = :listName WHERE id = :articleId")
+    suspend fun saveToReadingList(articleId: Long, listName: String)
 
     @Query("UPDATE articles SET isRead = 1")
     suspend fun markAllAsRead()

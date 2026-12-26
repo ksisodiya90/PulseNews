@@ -381,12 +381,16 @@ fun CityPickerBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var cityQuery by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf(com.pulsenews.app.data.remote.LocalEditionType.CITY) }
 
-    val matchingCities = remember(cityQuery) {
+    val matchingCities = remember(cityQuery, selectedTab) {
         val q = cityQuery.trim()
-        if (q.isBlank()) LocalCityCatalog.popularCities
-        else LocalCityCatalog.popularCities.filter {
-            it.name.contains(q, ignoreCase = true) || it.state.contains(q, ignoreCase = true)
+        if (q.isBlank()) {
+            LocalCityCatalog.editionsByType(selectedTab)
+        } else {
+            LocalCityCatalog.allEditions.filter {
+                it.name.contains(q, ignoreCase = true) || it.state.contains(q, ignoreCase = true)
+            }
         }
     }
 
@@ -427,11 +431,11 @@ fun CityPickerBottomSheet(
                     }
                     Column {
                         Text(
-                            text = "Select Local City",
+                            text = "Local Editions",
                             style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "Pick an Indian city or type any city worldwide",
+                            text = "Switch between cities, states, or regional editions",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -442,10 +446,27 @@ fun CityPickerBottomSheet(
                 }
             }
 
+            // Cities | States | Regions selector
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.pulsenews.app.data.remote.LocalEditionType.entries.forEach { editionType ->
+                    TonalToggleButton(
+                        checked = selectedTab == editionType,
+                        onCheckedChange = { selectedTab = editionType },
+                        shapes = ToggleButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(editionType.label, maxLines = 1)
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = cityQuery,
                 onValueChange = { cityQuery = it },
-                placeholder = { Text("Search city (e.g. Bengaluru, Jaipur, Indore)…") },
+                placeholder = { Text("Search city, state, or region (e.g. Bengaluru, Kerala, Europe)…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (cityQuery.isNotEmpty()) {
@@ -468,7 +489,7 @@ fun CityPickerBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Custom city action if user typed a city not in the preset list
+            // Custom place action if user typed a city/state/region not in presets
             val trimmed = cityQuery.trim()
             if (trimmed.length >= 2 && matchingCities.none { it.name.equals(trimmed, ignoreCase = true) }) {
                 Button(
@@ -481,14 +502,14 @@ fun CityPickerBottomSheet(
                 ) {
                     Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Get Local News for \"$trimmed\"")
+                    Text("Get Local Edition for \"$trimmed\"")
                 }
             }
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(380.dp),
+                    .height(350.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(matchingCities, key = { it.name }) { city ->

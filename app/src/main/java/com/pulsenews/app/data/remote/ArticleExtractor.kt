@@ -16,13 +16,14 @@ data class ExtractedArticle(
     val fullText: String,
     val heroImageUrl: String?,
     val author: String?,
-    val readTimeMinutes: Int
+    val readTimeMinutes: Int,
+    val mediaVideoUrl: String? = null
 )
 
 /**
  * Readability-style full-article HTML extractor designed for in-app distraction-free reading.
  * Combines DOM container scoring, boilerplate stripping, structured block formatting
- * (headings, blockquotes, lists, inline images), and JSON-LD articleBody fallback.
+ * (headings, blockquotes, lists, inline images), restrained video detection, and JSON-LD fallback.
  */
 class ArticleExtractor(
     private val client: OkHttpClient = RssNetworkService.defaultOkHttpClient()
@@ -77,6 +78,7 @@ class ArticleExtractor(
         val doc = Jsoup.parse(html, baseUrl)
 
         val heroImage = extractHeroImage(doc, baseUrl)
+        val embeddedVideo = extractEmbeddedVideoUrl(doc, baseUrl)
         val jsonLd = extractJsonLdInfo(doc)
         val author = extractAuthor(doc) ?: jsonLd.author
 
@@ -107,8 +109,50 @@ class ArticleExtractor(
             fullText = cleaned,
             heroImageUrl = heroImage,
             author = author?.takeIf { it.isNotBlank() },
-            readTimeMinutes = max(1, readMinutes)
+            readTimeMinutes = max(1, readMinutes),
+            mediaVideoUrl = embeddedVideo
         )
+    }
+
+    /**
+     * Detects YouTube, Vimeo, og:video, or HTML5 <video> links without auto-loading any media players.
+     */
+    private fun extractEmbeddedVideoUrl(doc: Document, baseUrl: String): String? {
+        val ogVideo = doc.selectFirst("meta[property=og:video:secure_url], meta[property=og:video:url], meta[property=og:video]")
+            ?.attr("content")?.trim()
+        if (!ogVideo.isNullOrBlank()) {
+            val resolved = resolveUrl(baseUrl, ogVideo)
+            if (UrlSecurity.isSafeExternalWebUrl(resolved)) return resolved
+        }
+
+        for (iframe in doc.select("iframe[src], iframe[data-src]")) {
+            val src = iframe.attr("src").ifBlank { iframe.attr("data-src") }.trim()
+            if (src.isBlank()) continue
+            val lower = src.lowercase()
+            if (lower.contains("youtube.com/embed/") || lower.contains("youtube-nocookie.com/embed/") || lower.contains("player.vimeo.com/video/")) {
+                val resolved = resolveUrl(baseUrl, src)
+                val normalized = when {
+                    resolved.contains("youtube.com/embed/") || resolved.contains("youtube-nocookie.com/embed/") -> {
+                        val id = resolved.substringAfter("/embed/").substringBefore("?").substringBefore("/")
+                        if (id.isNotBlank()) "https://www.youtube.com/watch?v=$id" else resolved
+                    }
+                    resolved.contains("player.vimeo.com/video/") -> {
+                        val id = resolved.substringAfter("/video/").substringBefore("?").substringBefore("/")
+                        if (id.isNotBlank()) "https://vimeo.com/$id" else resolved
+                    }
+                    else -> resolved
+                }
+                if (UrlSecurity.isSafeExternalWebUrl(normalized)) return normalized
+            }
+        }
+
+        val videoSrc = doc.selectFirst("article video[src], article video source[src], main video source[src]")
+            ?.attr("src")?.trim()
+        if (!videoSrc.isNullOrBlank()) {
+            val resolved = resolveUrl(baseUrl, videoSrc)
+            if (UrlSecurity.isSafeExternalWebUrl(resolved)) return resolved
+        }
+        return null
     }
 
     private fun stripNoiseElements(doc: Document) {

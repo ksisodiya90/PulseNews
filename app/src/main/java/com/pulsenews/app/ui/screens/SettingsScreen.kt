@@ -74,7 +74,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.LoadingIndicator
 import com.pulsenews.app.BuildConfig
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.FeedLayoutMode
@@ -100,13 +108,22 @@ fun SettingsScreen(
     onColorfulCardsChange: (Boolean) -> Unit,
     onShowMarketTickerChange: (Boolean) -> Unit,
     onOpenWatchlistSheet: () -> Unit,
+    onOpenTopicControls: () -> Unit,
+    onPersonalizedRankingChange: (Boolean) -> Unit,
+    onGroupClustersChange: (Boolean) -> Unit,
     onNoImageModeChange: (Boolean) -> Unit,
+    onDataSaverModeChange: (Boolean) -> Unit,
+    onWifiOnlyOfflineChange: (Boolean) -> Unit,
+    onDownloadCommutePack: () -> Unit,
     onHighRefreshRateChange: (Boolean) -> Unit,
     onAutoExtractChange: (Boolean) -> Unit,
-    onRunBackgroundExtractNow: () -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onUseSerifChange: (Boolean) -> Unit,
     onOpenCityPicker: () -> Unit,
+    onExportSyncSnapshot: () -> Unit,
+    onImportSyncSnapshot: () -> Unit,
+    onExportOpml: () -> Unit,
+    onImportOpml: () -> Unit,
     onMarkAllRead: () -> Unit,
     onClearCache: () -> Unit,
     modifier: Modifier = Modifier
@@ -342,18 +359,81 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Reading & Performance Section (each row has its own vibrant gradient icon badge!)
+            // 3. Offline Commute, Data Saver & Performance Section
             item(key = "reading_performance") {
-                SettingsSectionCard(title = "READING & PERFORMANCE") {
+                SettingsSectionCard(title = "OFFLINE COMMUTE & DATA SAVER") {
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.DataSaverOn,
+                        badgeStart = Color(0xFF0E7490),
+                        badgeEnd = Color(0xFF0EA5E9),
+                        title = "Data-Saver Mode",
+                        subtitle = "Downsample images & pause gallery auto-load on patchy networks",
+                        checked = uiState.dataSaverMode,
+                        onCheckedChange = onDataSaverModeChange
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
                     SettingsSwitchRow(
                         icon = Icons.Rounded.HideImage,
                         badgeStart = Color(0xFF10B981),
                         badgeEnd = Color(0xFF06B6D4),
                         title = "No Image Mode",
-                        subtitle = "Pure text colorful cards · saves mobile data",
+                        subtitle = "Pure text reading cards · ultra-low bandwidth",
                         checked = uiState.noImageMode,
                         onCheckedChange = onNoImageModeChange
                     )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.AutoStories,
+                        badgeStart = Color(0xFF0EA5E9),
+                        badgeEnd = Color(0xFF2563EB),
+                        title = "Auto-Extract Full Articles",
+                        subtitle = "${uiState.offlineReadyCount} full stories ready offline right now",
+                        checked = uiState.autoExtractEnabled,
+                        onCheckedChange = onAutoExtractChange
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Wifi,
+                        badgeStart = Color(0xFF2563EB),
+                        badgeEnd = Color(0xFF4338CA),
+                        title = "Wi-Fi-Only Pre-Download",
+                        subtitle = "Background full-article caching waits for unmetered Wi-Fi",
+                        checked = uiState.wifiOnlyOfflineSync,
+                        onCheckedChange = onWifiOnlyOfflineChange
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = onDownloadCommutePack,
+                        enabled = !uiState.isDownloadingOfflinePack,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (uiState.isDownloadingOfflinePack) {
+                            LoadingIndicator(modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Downloading Commute Pack…")
+                        } else {
+                            Icon(Icons.Rounded.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download Commute Pack Now (${uiState.offlineReadyCount} Ready)")
+                        }
+                    }
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
@@ -374,32 +454,6 @@ fun SettingsScreen(
                         checked = uiState.highRefreshRate,
                         onCheckedChange = onHighRefreshRateChange
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.AutoStories,
-                        badgeStart = Color(0xFF0EA5E9),
-                        badgeEnd = Color(0xFF2563EB),
-                        title = "Auto-Extract Full Articles",
-                        subtitle = "Background worker caches full stories for offline reading",
-                        checked = uiState.autoExtractEnabled,
-                        onCheckedChange = onAutoExtractChange
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-                    FilledTonalButton(
-                        onClick = onRunBackgroundExtractNow,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Prefetch Full Articles Now")
-                    }
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -450,9 +504,47 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Markets, Local News & Storage Section
+            // 4. Personalization, Markets & Editions Section
             item(key = "news_storage") {
-                SettingsSectionCard(title = "MARKETS, NEWS & STORAGE") {
+                SettingsSectionCard(title = "PERSONALIZATION, MARKETS & EDITIONS") {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        badgeStart = Color(0xFF6D28D9),
+                        badgeEnd = Color(0xFF2563EB),
+                        title = "Topics, Follows & Mutes",
+                        subtitle = "${uiState.followedTopics.size} followed · ${uiState.mutedKeywords.size} muted",
+                        onClick = onOpenTopicControls
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Tune,
+                        badgeStart = Color(0xFF4338CA),
+                        badgeEnd = Color(0xFF6D28D9),
+                        title = "For You Interest Ranking",
+                        subtitle = "Mix followed topics with source diversity (off = chronological)",
+                        checked = uiState.personalizedRanking,
+                        onCheckedChange = onPersonalizedRankingChange
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.CompareArrows,
+                        badgeStart = Color(0xFF0F766E),
+                        badgeEnd = Color(0xFF0E7490),
+                        title = "Multi-Source Story Clusters",
+                        subtitle = "Group coverage from different outlets to compare framing",
+                        checked = uiState.groupStoryClusters,
+                        onCheckedChange = onGroupClustersChange
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
                     SettingsSwitchRow(
                         icon = Icons.AutoMirrored.Rounded.ShowChart,
                         badgeStart = Color(0xFF0E8A5F),
@@ -482,7 +574,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.LocationCity,
                         badgeStart = Color(0xFFF59E0B),
                         badgeEnd = Color(0xFFEF4444),
-                        title = "Local News City",
+                        title = "Local Edition (City, State or Region)",
                         subtitle = uiState.selectedCity,
                         onClick = onOpenCityPicker
                     )
@@ -507,8 +599,58 @@ fun SettingsScreen(
                         badgeStart = Color(0xFFEC4899),
                         badgeEnd = Color(0xFFF43F5E),
                         title = "Clear Cached Articles",
-                        subtitle = "Frees storage while preserving bookmarks & sources",
+                        subtitle = "Frees storage while preserving reading lists & sources",
                         onClick = onClearCache
+                    )
+                }
+            }
+
+            // 5. Cross-Device Sync & OPML Backup Section
+            item(key = "sync_backup") {
+                SettingsSectionCard(title = "CROSS-DEVICE SYNC & BACKUP") {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Sync,
+                        badgeStart = Color(0xFF2563EB),
+                        badgeEnd = Color(0xFF0EA5E9),
+                        title = "Export Sync Snapshot (.json)",
+                        subtitle = "Save sources, reading lists, topics, mutes & watchlist for another device",
+                        onClick = onExportSyncSnapshot
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.FileDownload,
+                        badgeStart = Color(0xFF0F766E),
+                        badgeEnd = Color(0xFF10B981),
+                        title = "Import Sync Snapshot (.json)",
+                        subtitle = "Restore & merge your reading lists, topics, and sources",
+                        onClick = onImportSyncSnapshot
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.FileUpload,
+                        badgeStart = Color(0xFF6D28D9),
+                        badgeEnd = Color(0xFF4338CA),
+                        title = "Export Feeds as OPML",
+                        subtitle = "Standard .opml compatible with Feedly, Inoreader & NetNewsWire",
+                        onClick = onExportOpml
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.RssFeed,
+                        badgeStart = Color(0xFFD9532F),
+                        badgeEnd = Color(0xFFF59E0B),
+                        title = "Import OPML Subscriptions",
+                        subtitle = "Bring your existing RSS list from any other reader",
+                        onClick = onImportOpml
                     )
                 }
             }

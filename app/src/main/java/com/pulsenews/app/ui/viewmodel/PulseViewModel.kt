@@ -9,6 +9,10 @@ import com.pulsenews.app.data.remote.FeedDiscoveryService
 import com.pulsenews.app.data.remote.FeedStarterPack
 import com.pulsenews.app.data.remote.MarketDataService
 import com.pulsenews.app.data.repository.NewsRepository
+import com.pulsenews.app.domain.engine.DailyBriefingArchive
+import com.pulsenews.app.domain.engine.DigestItem
+import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
+import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
@@ -61,18 +65,31 @@ data class PulseUiState(
     val articles: List<ArticleEntity> = emptyList(),
     val bookmarkedArticles: List<ArticleEntity> = emptyList(),
     val sources: List<RssSourceEntity> = emptyList(),
+    val offlineReadyCount: Int = 0,
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    // Appearance & Layout Preferences
+    val isDownloadingOfflinePack: Boolean = false,
+    // Appearance, Offline & Layout Preferences
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
     val noImageMode: Boolean = false,
+    val dataSaverMode: Boolean = false,
+    val wifiOnlyOfflineSync: Boolean = true,
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
     val colorfulCards: Boolean = true,
     val showMarketTicker: Boolean = true,
     val detectedMaxRefreshHz: Int = 60,
+    // Personalization, Topic Controls & Clustering
+    val personalizedRanking: Boolean = true,
+    val groupStoryClusters: Boolean = true,
+    val followedTopics: Set<String> = emptySet(),
+    val mutedKeywords: Set<String> = emptySet(),
+    val recentSearches: List<String> = emptyList(),
+    // Reading Lists
+    val customReadingLists: List<String> = emptyList(),
+    val selectedReadingListFilter: String = "All",
     // Live Market & Bullion Ticker
     val marketWatchlist: List<MarketWatchItem> = MarketDataService.defaultWatchlist,
     val marketQuotes: Map<String, MarketQuote> = emptyMap(),
@@ -80,7 +97,7 @@ data class PulseUiState(
     val marketSearchQuery: String = "",
     val marketSearchResults: List<MarketWatchItem> = MarketDataService.curatedCatalog,
     val isSearchingMarkets: Boolean = false,
-    // Scope & Local City
+    // Scope & Local City / State / Region Edition
     val selectedScope: NewsScope = NewsScope.ALL,
     val selectedCity: String = "Bengaluru",
     val isSwitchingCity: Boolean = false,
@@ -142,6 +159,22 @@ data class PulseUiState(
     val subscribedFeedUrls: Set<String>
         get() = sources.map { it.feedUrl.trim().lowercase().trimEnd('/') }.toSet()
 
+    val availableReadingLists: List<String>
+        get() {
+            val fromArticles = bookmarkedArticles.map { it.readingList.ifBlank { "Saved" } }
+            return (NewsIntelligenceEngine.defaultReadingLists + customReadingLists + fromArticles).distinct()
+        }
+
+    val filteredBookmarkedArticles: List<ArticleEntity>
+        get() = if (selectedReadingListFilter == "All") bookmarkedArticles
+        else bookmarkedArticles.filter { it.readingList.equals(selectedReadingListFilter, ignoreCase = true) }
+
+    private val unmutedArticlesAndHidden: Pair<List<ArticleEntity>, Int>
+        get() = NewsIntelligenceEngine.applyMutes(articles, mutedKeywords)
+
+    val mutedHiddenCount: Int
+        get() = unmutedArticlesAndHidden.second
+
     val filteredArticles: List<ArticleEntity>
         get() {
             val now = System.currentTimeMillis()
@@ -151,8 +184,9 @@ data class PulseUiState(
                 ArticleTimeFilter.THIS_WEEK -> now - TimeUnit.DAYS.toMillis(7)
             }
             val query = articleSearchQuery.trim()
+            val baseList = unmutedArticlesAndHidden.first
 
-            val filtered = articles.filter { article ->
+            val filtered = baseList.filter { article ->
                 val matchesScope = if (selectedSourceId != null) true else when (selectedScope) {
                     NewsScope.ALL -> true
                     NewsScope.INDIA -> article.regionEnum == NewsRegion.INDIA
@@ -173,14 +207,22 @@ data class PulseUiState(
                 val matchesSearch = query.isBlank() ||
                     article.title.contains(query, ignoreCase = true) ||
                     article.summary.contains(query, ignoreCase = true) ||
-                    article.sourceTitle.contains(query, ignoreCase = true)
+                    article.sourceTitle.contains(query, ignoreCase = true) ||
+                    article.sourceCategory.contains(query, ignoreCase = true) ||
+                    (article.fullContentText?.contains(query, ignoreCase = true) == true)
 
                 matchesScope && matchesRead && matchesTime && matchesImage &&
                     matchesSource && matchesCategory && matchesSearch
             }
 
             return when (sortOrder) {
-                ArticleSortOrder.NEWEST -> filtered.sortedByDescending { it.publishedAt }
+                ArticleSortOrder.NEWEST -> {
+                    if (personalizedRanking && query.isBlank() && selectedSourceId == null) {
+                        NewsIntelligenceEngine.rankForYou(filtered, followedTopics, now)
+                    } else {
+                        filtered.sortedByDescending { it.publishedAt }
+                    }
+                }
                 ArticleSortOrder.SHORTEST_READ -> filtered.sortedWith(
                     compareBy<ArticleEntity> { it.readTimeMinutes }.thenByDescending { it.publishedAt }
                 )
@@ -189,6 +231,22 @@ data class PulseUiState(
                 )
             }
         }
+
+    val storyClusters: List<StoryCluster>
+        get() {
+            val list = filteredArticles
+            return if (groupStoryClusters && articleSearchQuery.isBlank() && selectedSourceId == null) {
+                NewsIntelligenceEngine.clusterStories(list)
+            } else {
+                list.map { StoryCluster(id = "single_${it.id}", lead = it) }
+            }
+        }
+
+    val quickDigest: List<DigestItem>
+        get() = NewsIntelligenceEngine.buildQuickDigest(unmutedArticlesAndHidden.first, followedTopics, maxItems = 6)
+
+    val dailyArchives: List<DailyBriefingArchive>
+        get() = NewsIntelligenceEngine.buildDailyArchives(unmutedArticlesAndHidden.first, followedTopics)
 
     val filteredSources: List<RssSourceEntity>
         get() = sources.filter { source ->
@@ -252,10 +310,18 @@ class PulseViewModel(
             colorPalette = initialPrefs.colorPalette,
             feedLayoutMode = initialPrefs.feedLayoutMode,
             noImageMode = initialPrefs.noImageMode,
+            dataSaverMode = initialPrefs.dataSaverMode,
+            wifiOnlyOfflineSync = initialPrefs.wifiOnlyOfflineSync,
             highRefreshRate = initialPrefs.highRefreshRate,
             autoExtractEnabled = initialPrefs.autoExtractEnabled,
             colorfulCards = initialPrefs.colorfulCards,
             showMarketTicker = initialPrefs.showMarketTicker,
+            personalizedRanking = initialPrefs.personalizedRanking,
+            groupStoryClusters = initialPrefs.groupStoryClusters,
+            followedTopics = initialPrefs.followedTopics,
+            mutedKeywords = initialPrefs.mutedKeywords,
+            customReadingLists = initialPrefs.customReadingLists,
+            recentSearches = initialPrefs.recentSearches,
             marketWatchlist = initialWatchlist,
             marketQuotes = initialQuotes,
             selectedCity = initialPrefs.selectedCity,
@@ -270,12 +336,14 @@ class PulseViewModel(
         localState,
         repository.articlesFlow,
         repository.bookmarkedArticlesFlow,
-        repository.sourcesFlow
-    ) { state, articles, bookmarks, sources ->
+        repository.sourcesFlow,
+        repository.offlineReadyCountFlow
+    ) { state, articles, bookmarks, sources, offlineCount ->
         state.copy(
             articles = articles,
             bookmarkedArticles = bookmarks,
-            sources = sources
+            sources = sources,
+            offlineReadyCount = offlineCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -786,6 +854,159 @@ class PulseViewModel(
     fun setReaderUseSerif(useSerif: Boolean) {
         repository.saveReaderTypography(localState.value.readerFontScale, useSerif)
         localState.update { it.copy(readerUseSerif = useSerif) }
+    }
+
+    // --- Personalization, Topic Controls & Clustering ---
+
+    fun setPersonalizedRanking(enabled: Boolean) {
+        repository.savePersonalizedRanking(enabled)
+        localState.update { it.copy(personalizedRanking = enabled) }
+        showMessage(if (enabled) "For You interest ranking enabled (with outlet diversity)" else "Switched to pure chronological order")
+    }
+
+    fun setGroupStoryClusters(enabled: Boolean) {
+        repository.saveGroupStoryClusters(enabled)
+        localState.update { it.copy(groupStoryClusters = enabled) }
+    }
+
+    fun toggleFollowTopic(topic: String) {
+        val clean = topic.trim()
+        if (clean.isBlank()) return
+        val current = localState.value.followedTopics
+        val updated = if (current.any { it.equals(clean, ignoreCase = true) }) {
+            current.filterNot { it.equals(clean, ignoreCase = true) }.toSet()
+        } else {
+            current + clean
+        }
+        repository.saveFollowedTopics(updated)
+        localState.update { it.copy(followedTopics = updated) }
+    }
+
+    fun addMutedKeyword(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.length < 2) return
+        val current = localState.value.mutedKeywords
+        if (current.any { it.equals(clean, ignoreCase = true) }) return
+        val updated = current + clean
+        repository.saveMutedKeywords(updated)
+        localState.update { it.copy(mutedKeywords = updated) }
+        showMessage("Muted \"$clean\" across your feeds")
+    }
+
+    fun removeMutedKeyword(keyword: String) {
+        val updated = localState.value.mutedKeywords.filterNot { it.equals(keyword, ignoreCase = true) }.toSet()
+        repository.saveMutedKeywords(updated)
+        localState.update { it.copy(mutedKeywords = updated) }
+    }
+
+    fun commitRecentSearch(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        val updated = (listOf(clean) + localState.value.recentSearches.filterNot { it.equals(clean, true) }).take(8)
+        repository.saveRecentSearches(updated)
+        localState.update { it.copy(recentSearches = updated) }
+    }
+
+    fun clearRecentSearches() {
+        repository.saveRecentSearches(emptyList())
+        localState.update { it.copy(recentSearches = emptyList()) }
+    }
+
+    // --- Offline Commute Pack & Data Saver ---
+
+    fun setDataSaverMode(enabled: Boolean) {
+        repository.saveDataSaverMode(enabled)
+        localState.update { it.copy(dataSaverMode = enabled) }
+        showMessage(if (enabled) "Data-Saver Mode enabled (compressed images & restrained media)" else "Full-resolution images restored")
+    }
+
+    fun setWifiOnlyOfflineSync(enabled: Boolean) {
+        repository.saveWifiOnlyOfflineSync(enabled)
+        localState.update { it.copy(wifiOnlyOfflineSync = enabled) }
+    }
+
+    fun downloadOfflineCommutePack() {
+        if (localState.value.isDownloadingOfflinePack) return
+        viewModelScope.launch {
+            localState.update { it.copy(isDownloadingOfflinePack = true) }
+            val count = runCatching { repository.downloadOfflineCommutePack(limit = 28) }.getOrDefault(0)
+            localState.update { it.copy(isDownloadingOfflinePack = false) }
+            showMessage(
+                if (count > 0) "Downloaded $count full ${if (count == 1) "article" else "articles"} for offline commute reading"
+                else "Recent stories are already cached offline"
+            )
+        }
+    }
+
+    // --- Reading Lists & Collections ---
+
+    fun selectReadingListFilter(listName: String) {
+        localState.update { it.copy(selectedReadingListFilter = listName) }
+    }
+
+    fun saveArticleToReadingList(articleId: Long, listName: String) {
+        val clean = listName.trim().ifBlank { "Saved" }
+        viewModelScope.launch {
+            repository.saveArticleToReadingList(articleId, clean)
+            if (clean !in localState.value.availableReadingLists) {
+                val updated = (localState.value.customReadingLists + clean).distinct()
+                repository.saveCustomReadingLists(updated)
+                localState.update { it.copy(customReadingLists = updated) }
+            }
+            showMessage("Saved to \"$clean\"")
+        }
+    }
+
+    fun createCustomReadingList(name: String) {
+        val clean = name.trim()
+        if (clean.length < 2) return
+        if (clean in localState.value.availableReadingLists) return
+        val updated = (localState.value.customReadingLists + clean).distinct()
+        repository.saveCustomReadingLists(updated)
+        localState.update { it.copy(customReadingLists = updated, selectedReadingListFilter = clean) }
+        showMessage("Created reading list \"$clean\"")
+    }
+
+    // --- Cross-Device Sync & OPML Export / Import ---
+
+    suspend fun generateOpmlExport(): String = repository.exportOpml()
+
+    fun importOpmlText(opmlXml: String) {
+        viewModelScope.launch {
+            val count = runCatching { repository.importOpml(opmlXml) }.getOrDefault(0)
+            showMessage(
+                if (count > 0) "Imported $count new RSS ${if (count == 1) "source" else "sources"} from OPML"
+                else "No new RSS sources found in OPML file"
+            )
+        }
+    }
+
+    suspend fun generateSyncSnapshotExport(): String = repository.exportSyncSnapshot()
+
+    fun importSyncSnapshotText(json: String) {
+        viewModelScope.launch {
+            val result = runCatching { repository.importSyncSnapshot(json) }.getOrNull()
+            if (result == null) {
+                showMessage("Could not read PulseNews sync snapshot")
+            } else {
+                val refreshedPrefs = repository.loadPreferences()
+                val refreshedWatchlist = repository.loadMarketWatchlist()
+                localState.update {
+                    it.copy(
+                        selectedCity = refreshedPrefs.selectedCity,
+                        followedTopics = refreshedPrefs.followedTopics,
+                        mutedKeywords = refreshedPrefs.mutedKeywords,
+                        customReadingLists = refreshedPrefs.customReadingLists,
+                        marketWatchlist = refreshedWatchlist
+                    )
+                }
+                showMessage("Synced ${result.first} sources, ${result.second} bookmarks, topics & watchlist")
+            }
+        }
+    }
+
+    fun notifyUser(message: String) {
+        showMessage(message)
     }
 
     fun consumeSnackbar() {

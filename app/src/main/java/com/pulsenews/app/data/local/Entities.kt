@@ -75,7 +75,9 @@ data class ArticleEntity(
     val publishedAt: Long,
     val readTimeMinutes: Int,
     val isRead: Boolean = false,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val readingList: String = "Saved",
+    val mediaVideoUrl: String? = null
 ) {
     val regionEnum: NewsRegion
         get() = runCatching { NewsRegion.valueOf(sourceRegion) }.getOrDefault(NewsRegion.INTERNATIONAL)
