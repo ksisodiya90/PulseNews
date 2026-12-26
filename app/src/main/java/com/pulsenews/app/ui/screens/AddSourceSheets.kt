@@ -52,10 +52,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.remote.FeedStarterPack
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.ui.components.ExpressiveSourceAvatar
 import com.pulsenews.app.ui.components.HealthStatusBadge
 import com.pulsenews.app.ui.theme.LocalHealthColors
+import com.pulsenews.app.ui.theme.PlayfulPalette
+import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.viewmodel.PulseUiState
 
 private val DiscoveryCategories = listOf("All", "Tech", "World", "India", "Science", "Business", "Design", "Sports")
@@ -67,6 +71,7 @@ fun SearchFeedsBottomSheet(
     onQueryChange: (String) -> Unit,
     onCategoryFilterChange: (String) -> Unit,
     onSubscribe: (DiscoveredFeed) -> Unit,
+    onSubscribePack: (FeedStarterPack) -> Unit,
     onSwitchToCustomUrl: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -104,7 +109,7 @@ fun SearchFeedsBottomSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Search topics, publications, or any website domain",
+                        text = "One-tap packs, publications, or any website domain",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -117,7 +122,7 @@ fun SearchFeedsBottomSheet(
             OutlinedTextField(
                 value = uiState.discoveryQuery,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Try \"AI\", \"Android\", \"BBC\", or \"wired.com\"…") },
+                placeholder = { Text("Try \"Moneycontrol\", \"AI\", \"Cricket\", or \"wired.com\"…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (uiState.isSearchingFeeds) {
@@ -135,6 +140,56 @@ fun SearchFeedsBottomSheet(
             )
 
             if (uiState.discoveryQuery.isBlank()) {
+                // Quick Starter Packs Strip
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(FeedDiscoveryService.starterPacks, key = { "sheet_pack_${it.id}" }) { pack ->
+                        val remaining = pack.feeds.count {
+                            it.feedUrl.trim().lowercase().trimEnd('/') !in uiState.subscribedFeedUrls
+                        }
+                        val isBusy = pack.id in uiState.subscribingPackIds
+                        val accent = PlayfulPalette.categoryGradient(pack.category).accent
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.bouncyClickable(
+                                enabled = remaining > 0 && !isBusy,
+                                pressedScale = 0.94f
+                            ) {
+                                onSubscribePack(pack)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = PlayfulPalette.categoryIcon(pack.category),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = pack.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (isBusy) {
+                                    LoadingIndicator(modifier = Modifier.size(14.dp))
+                                } else {
+                                    Text(
+                                        text = if (remaining > 0) "+$remaining" else "✓",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (remaining > 0) accent else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(DiscoveryCategories, key = { it }) { cat ->
                         FilterChip(

@@ -99,6 +99,11 @@ import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.components.trackArticleBounds
+import androidx.compose.material.icons.rounded.Add
+import com.pulsenews.app.domain.model.MarketQuote
+import com.pulsenews.app.domain.model.MarketWatchItem
+import com.pulsenews.app.ui.components.MarketQuoteDetailSheet
+import com.pulsenews.app.ui.components.MarketTickerStrip
 import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
@@ -113,6 +118,10 @@ fun NewsFeedScreen(
     chromeController: ScrollChromeController,
     boundsRegistry: ArticleBoundsRegistry,
     onRefresh: () -> Unit,
+    onRefreshMarkets: () -> Unit,
+    onOpenWatchlistSheet: () -> Unit,
+    onRemoveMarketItem: (String) -> Unit,
+    onOpenDiscoverFeeds: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
@@ -131,11 +140,13 @@ fun NewsFeedScreen(
 ) {
     val pullRefreshState = rememberPullToRefreshState()
     val todayLabel = remember { Formatters.todayHeaderDate() }
+    val greeting = remember { PlayfulPalette.timeOfDayGreeting() }
     val filteredArticles = uiState.filteredArticles
     val activeSource = uiState.selectedSourceId?.let { id ->
         uiState.sources.firstOrNull { it.id == id }
     }
     var showSmartFiltersSheet by remember { mutableStateOf(false) }
+    var selectedMarketItem by remember { mutableStateOf<MarketWatchItem?>(null) }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -153,9 +164,9 @@ fun NewsFeedScreen(
     val headerSubtitle = when {
         activeSource != null -> "${filteredArticles.size} stories"
         uiState.selectedScope == NewsScope.LOCAL -> "Local News · ${filteredArticles.size} stories"
-        uiState.selectedScope == NewsScope.INDIA -> "$todayLabel · India"
-        uiState.selectedScope == NewsScope.INTERNATIONAL -> "$todayLabel · World"
-        else -> "$todayLabel · ${uiState.sources.size} feeds"
+        uiState.selectedScope == NewsScope.INDIA -> "$greeting · India"
+        uiState.selectedScope == NewsScope.INTERNATIONAL -> "$greeting · World"
+        else -> "$greeting · $todayLabel"
     }
 
     val headerIcon = when {
@@ -172,10 +183,10 @@ fun NewsFeedScreen(
     }
 
     val headerGradient: Pair<Color, Color> = when (uiState.selectedScope) {
-        NewsScope.LOCAL -> Color(0xFFF97316) to Color(0xFFEC4899)
-        NewsScope.INDIA -> Color(0xFFF59E0B) to Color(0xFFEA580C)
-        NewsScope.INTERNATIONAL -> Color(0xFF0EA5E9) to Color(0xFF2563EB)
-        NewsScope.ALL -> Color(0xFF3B82F6) to Color(0xFF8B5CF6)
+        NewsScope.LOCAL -> Color(0xFFD9532F) to Color(0xFFEA580C)
+        NewsScope.INDIA -> Color(0xFFB45309) to Color(0xFFD97706)
+        NewsScope.INTERNATIONAL -> Color(0xFF0E7490) to Color(0xFF2563EB)
+        NewsScope.ALL -> Color(0xFF2563EB) to Color(0xFF6D28D9)
     }
 
     Box(
@@ -220,6 +231,10 @@ fun NewsFeedScreen(
                         uiState = uiState,
                         activeSourceTitle = activeSource?.title,
                         onSearchQueryChange = onSearchQueryChange,
+                        onMarketQuoteClick = { item, _ -> selectedMarketItem = item },
+                        onRefreshMarkets = onRefreshMarkets,
+                        onOpenWatchlistSheet = onOpenWatchlistSheet,
+                        onOpenDiscoverFeeds = onOpenDiscoverFeeds,
                         onScopeSelected = onScopeSelected,
                         onOpenCityPicker = onOpenCityPicker,
                         onLayoutSelected = onLayoutSelected,
@@ -431,6 +446,16 @@ fun NewsFeedScreen(
             onDismiss = { showSmartFiltersSheet = false }
         )
     }
+
+    selectedMarketItem?.let { item ->
+        MarketQuoteDetailSheet(
+            item = item,
+            quote = uiState.marketQuotes[item.symbol],
+            onRefresh = onRefreshMarkets,
+            onRemove = { onRemoveMarketItem(item.symbol) },
+            onDismiss = { selectedMarketItem = null }
+        )
+    }
 }
 
 @Composable
@@ -438,6 +463,10 @@ private fun FeedHeaderControls(
     uiState: PulseUiState,
     activeSourceTitle: String?,
     onSearchQueryChange: (String) -> Unit,
+    onMarketQuoteClick: (MarketWatchItem, MarketQuote?) -> Unit,
+    onRefreshMarkets: () -> Unit,
+    onOpenWatchlistSheet: () -> Unit,
+    onOpenDiscoverFeeds: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
@@ -471,6 +500,22 @@ private fun FeedHeaderControls(
                 singleLine = true,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Live Horizontal Scrolling Market & Bullion Ticker (Stocks, Indices, Gold & Silver)
+        AnimatedVisibility(
+            visible = uiState.showMarketTicker && activeSourceTitle == null && uiState.marketWatchlist.isNotEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            MarketTickerStrip(
+                watchlist = uiState.marketWatchlist,
+                quotesBySymbol = uiState.marketQuotes,
+                isRefreshing = uiState.isRefreshingMarkets,
+                onQuoteClick = onMarketQuoteClick,
+                onRefreshMarkets = onRefreshMarkets,
+                onOpenCustomize = onOpenWatchlistSheet
             )
         }
 
@@ -643,22 +688,42 @@ private fun FeedHeaderControls(
                     Icon(Icons.Rounded.Close, contentDescription = "Clear source filter", modifier = Modifier.size(16.dp))
                 }
             )
-        } else if (uiState.availableCategories.size > 2) {
+        } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(uiState.availableCategories, key = { it }) { category ->
-                    val catPalette = PlayfulPalette.categoryGradient(category)
+                if (uiState.availableCategories.size > 2) {
+                    items(uiState.availableCategories, key = { it }) { category ->
+                        val catPalette = PlayfulPalette.categoryGradient(category)
+                        FilterChip(
+                            selected = uiState.selectedCategory == category,
+                            onClick = { onCategorySelected(category) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = PlayfulPalette.categoryIcon(category),
+                                    contentDescription = null,
+                                    tint = catPalette.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(category) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+
+                // Quick "+ Discover Feeds" pill right in the feed strip
+                item(key = "discover_feeds_chip") {
                     FilterChip(
-                        selected = uiState.selectedCategory == category,
-                        onClick = { onCategorySelected(category) },
+                        selected = false,
+                        onClick = onOpenDiscoverFeeds,
                         leadingIcon = {
                             Icon(
-                                imageVector = PlayfulPalette.categoryIcon(category),
+                                imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = catPalette.accent,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text(category) },
+                        label = { Text("Discover Feeds") },
                         shape = RoundedCornerShape(50)
                     )
                 }

@@ -6,12 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.data.local.RssSourceEntity
 import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.remote.FeedStarterPack
+import com.pulsenews.app.data.remote.MarketDataService
 import com.pulsenews.app.data.repository.NewsRepository
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.MarketQuote
+import com.pulsenews.app.domain.model.MarketWatchItem
 import com.pulsenews.app.domain.model.NewsRegion
 import com.pulsenews.app.domain.model.ThemeMode
 import kotlinx.coroutines.Job
@@ -67,7 +71,15 @@ data class PulseUiState(
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
     val colorfulCards: Boolean = true,
+    val showMarketTicker: Boolean = true,
     val detectedMaxRefreshHz: Int = 60,
+    // Live Market & Bullion Ticker
+    val marketWatchlist: List<MarketWatchItem> = MarketDataService.defaultWatchlist,
+    val marketQuotes: Map<String, MarketQuote> = emptyMap(),
+    val isRefreshingMarkets: Boolean = false,
+    val marketSearchQuery: String = "",
+    val marketSearchResults: List<MarketWatchItem> = MarketDataService.curatedCatalog,
+    val isSearchingMarkets: Boolean = false,
     // Scope & Local City
     val selectedScope: NewsScope = NewsScope.ALL,
     val selectedCity: String = "Bengaluru",
@@ -91,12 +103,13 @@ data class PulseUiState(
     val healthCheckCheckedCount: Int = 0,
     val healthCheckTotalCount: Int = 0,
     val checkingSourceIds: Set<Long> = emptySet(),
-    // Discovery & Custom RSS
+    // Discovery, Packs & Custom RSS
     val discoveryQuery: String = "",
     val discoveryCategoryFilter: String = "All",
     val isSearchingFeeds: Boolean = false,
     val discoveredFeeds: List<DiscoveredFeed> = FeedDiscoveryService.curatedCatalog,
     val subscribingUrls: Set<String> = emptySet(),
+    val subscribingPackIds: Set<String> = emptySet(),
     val customUrlInput: String = "",
     val customTitleInput: String = "",
     val customCategoryInput: String = "Custom",
@@ -199,6 +212,30 @@ data class PulseUiState(
     val healthCheckProgress: Float
         get() = if (healthCheckTotalCount <= 0) 0f
         else (healthCheckCheckedCount.toFloat() / healthCheckTotalCount.toFloat()).coerceIn(0f, 1f)
+
+    /**
+     * Smart unsubscribed RSS recommendations tailored to the user's active scope and diverse interests.
+     */
+    val suggestedFeeds: List<DiscoveredFeed>
+        get() {
+            val subscribed = subscribedFeedUrls
+            val unsubscribed = FeedDiscoveryService.curatedCatalog.filter { feed ->
+                feed.feedUrl.trim().lowercase().trimEnd('/') !in subscribed
+            }
+            return when (selectedScope) {
+                NewsScope.INDIA, NewsScope.LOCAL -> {
+                    val indiaFirst = unsubscribed.filter { it.region == NewsRegion.INDIA }
+                    val rest = unsubscribed.filter { it.region != NewsRegion.INDIA }
+                    (indiaFirst + rest).take(10)
+                }
+                NewsScope.INTERNATIONAL -> {
+                    val intlFirst = unsubscribed.filter { it.region == NewsRegion.INTERNATIONAL }
+                    val rest = unsubscribed.filter { it.region != NewsRegion.INTERNATIONAL }
+                    (intlFirst + rest).take(10)
+                }
+                NewsScope.ALL -> unsubscribed.take(10)
+            }
+        }
 }
 
 class PulseViewModel(
@@ -206,6 +243,9 @@ class PulseViewModel(
 ) : ViewModel() {
 
     private val initialPrefs = repository.loadPreferences()
+    private val initialWatchlist = repository.loadMarketWatchlist()
+    private val initialQuotes = repository.loadCachedMarketQuotes()
+
     private val localState = MutableStateFlow(
         PulseUiState(
             themeMode = initialPrefs.themeMode,
@@ -215,12 +255,16 @@ class PulseViewModel(
             highRefreshRate = initialPrefs.highRefreshRate,
             autoExtractEnabled = initialPrefs.autoExtractEnabled,
             colorfulCards = initialPrefs.colorfulCards,
+            showMarketTicker = initialPrefs.showMarketTicker,
+            marketWatchlist = initialWatchlist,
+            marketQuotes = initialQuotes,
             selectedCity = initialPrefs.selectedCity,
             readerFontScale = initialPrefs.readerFontScale,
             readerUseSerif = initialPrefs.readerUseSerif
         )
     )
     private var searchJob: Job? = null
+    private var marketSearchJob: Job? = null
 
     val uiState: StateFlow<PulseUiState> = combine(
         localState,
@@ -244,6 +288,11 @@ class PulseViewModel(
             repository.ensureStarterSourcesSeeded()
             refreshAllFeeds(silent = true)
             localState.update { it.copy(isInitialLoading = false) }
+        }
+        viewModelScope.launch {
+            if (localState.value.showMarketTicker) {
+                refreshMarketQuotes(silent = true)
+            }
         }
     }
 
@@ -280,6 +329,96 @@ class PulseViewModel(
     fun setColorfulCards(enabled: Boolean) {
         repository.saveColorfulCards(enabled)
         localState.update { it.copy(colorfulCards = enabled) }
+    }
+
+    // --- Live Market & Bullion Watchlist ---
+
+    fun setShowMarketTicker(enabled: Boolean) {
+        repository.saveShowMarketTicker(enabled)
+        localState.update { it.copy(showMarketTicker = enabled) }
+        if (enabled) {
+            refreshMarketQuotes(silent = true)
+        }
+    }
+
+    fun refreshMarketQuotes(silent: Boolean = false) {
+        if (localState.value.isRefreshingMarkets) return
+        val watchlist = localState.value.marketWatchlist
+        if (watchlist.isEmpty()) return
+        viewModelScope.launch {
+            localState.update { it.copy(isRefreshingMarkets = true) }
+            val quotes = runCatching { repository.fetchMarketQuotes(watchlist) }.getOrDefault(emptyList())
+            localState.update { state ->
+                val merged = state.marketQuotes.toMutableMap()
+                quotes.forEach { merged[it.item.symbol] = it }
+                state.copy(
+                    isRefreshingMarkets = false,
+                    marketQuotes = merged,
+                    snackbarMessage = if (!silent) {
+                        if (quotes.isNotEmpty()) "Updated ${quotes.size} live market quotes"
+                        else "Could not refresh market quotes right now"
+                    } else state.snackbarMessage
+                )
+            }
+        }
+    }
+
+    fun addMarketWatchItem(item: MarketWatchItem) {
+        val current = localState.value.marketWatchlist
+        if (current.any { it.symbol.equals(item.symbol, ignoreCase = true) }) {
+            showMessage("${item.shortLabel} is already on your ticker")
+            return
+        }
+        val updated = current + item
+        repository.saveMarketWatchlist(updated)
+        localState.update { it.copy(marketWatchlist = updated, showMarketTicker = true) }
+        repository.saveShowMarketTicker(true)
+        showMessage("Pinned ${item.shortLabel} to your Market Ticker")
+        refreshMarketQuotes(silent = true)
+    }
+
+    fun removeMarketWatchItem(symbol: String) {
+        val current = localState.value.marketWatchlist
+        val removed = current.firstOrNull { it.symbol.equals(symbol, ignoreCase = true) } ?: return
+        val updated = current.filterNot { it.symbol.equals(symbol, ignoreCase = true) }
+        repository.saveMarketWatchlist(updated)
+        localState.update { it.copy(marketWatchlist = updated) }
+        showMessage("Removed ${removed.shortLabel} from ticker")
+    }
+
+    fun resetMarketWatchlist() {
+        val defaults = MarketDataService.defaultWatchlist
+        repository.saveMarketWatchlist(defaults)
+        localState.update { it.copy(marketWatchlist = defaults, showMarketTicker = true) }
+        repository.saveShowMarketTicker(true)
+        showMessage("Restored default Market & Bullion watchlist")
+        refreshMarketQuotes(silent = true)
+    }
+
+    fun updateMarketSearchQuery(query: String) {
+        localState.update { it.copy(marketSearchQuery = query) }
+        marketSearchJob?.cancel()
+        if (query.isBlank()) {
+            localState.update {
+                it.copy(
+                    marketSearchResults = MarketDataService.curatedCatalog,
+                    isSearchingMarkets = false
+                )
+            }
+            return
+        }
+        marketSearchJob = viewModelScope.launch {
+            delay(280)
+            localState.update { it.copy(isSearchingMarkets = true) }
+            val results = runCatching { repository.searchMarketSymbols(query) }
+                .getOrDefault(MarketDataService.curatedCatalog)
+            localState.update {
+                it.copy(
+                    marketSearchResults = results,
+                    isSearchingMarkets = false
+                )
+            }
+        }
     }
 
     fun updateDetectedMaxRefreshHz(maxHz: Int) {
@@ -400,6 +539,9 @@ class PulseViewModel(
 
     fun refreshAllFeeds(silent: Boolean = false) {
         if (localState.value.isRefreshing) return
+        if (localState.value.showMarketTicker) {
+            refreshMarketQuotes(silent = true)
+        }
         viewModelScope.launch {
             localState.update { it.copy(isRefreshing = true) }
             val added = runCatching { repository.refreshAllFeeds() }.getOrDefault(0)
@@ -546,6 +688,19 @@ class PulseViewModel(
             }.onFailure { err ->
                 showMessage(err.message ?: "Could not subscribe to feed")
             }
+        }
+    }
+
+    fun subscribeToPack(pack: FeedStarterPack) {
+        if (pack.id in localState.value.subscribingPackIds) return
+        viewModelScope.launch {
+            localState.update { it.copy(subscribingPackIds = it.subscribingPackIds + pack.id) }
+            val addedCount = runCatching { repository.subscribeFeedPack(pack) }.getOrDefault(0)
+            localState.update { it.copy(subscribingPackIds = it.subscribingPackIds - pack.id) }
+            showMessage(
+                if (addedCount > 0) "Added $addedCount ${if (addedCount == 1) "source" else "sources"} from ${pack.title}"
+                else "You're already following all feeds in ${pack.title}"
+            )
         }
     }
 

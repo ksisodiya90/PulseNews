@@ -7,7 +7,9 @@ import com.pulsenews.app.data.local.RssSourceDao
 import com.pulsenews.app.data.local.RssSourceEntity
 import com.pulsenews.app.data.remote.ArticleExtractor
 import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.remote.FeedStarterPack
 import com.pulsenews.app.data.remote.LocalCityCatalog
+import com.pulsenews.app.data.remote.MarketDataService
 import com.pulsenews.app.data.remote.RssNetworkService
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
@@ -15,6 +17,8 @@ import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedHealthReport
 import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.HealthStatus
+import com.pulsenews.app.domain.model.MarketQuote
+import com.pulsenews.app.domain.model.MarketWatchItem
 import com.pulsenews.app.domain.model.NewsRegion
 import com.pulsenews.app.domain.model.ThemeMode
 import com.pulsenews.app.worker.FullArticleSyncWorker
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.util.concurrent.atomic.AtomicInteger
 
 data class UserPreferences(
@@ -38,7 +43,8 @@ data class UserPreferences(
     val noImageMode: Boolean = false,
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
-    val colorfulCards: Boolean = true
+    val colorfulCards: Boolean = true,
+    val showMarketTicker: Boolean = true
 )
 
 class NewsRepository(
@@ -47,7 +53,8 @@ class NewsRepository(
     private val articleDao: ArticleDao,
     private val networkService: RssNetworkService,
     private val discoveryService: FeedDiscoveryService,
-    private val articleExtractor: ArticleExtractor
+    private val articleExtractor: ArticleExtractor,
+    private val marketDataService: MarketDataService = MarketDataService()
 ) {
     private val prefs = appContext.getSharedPreferences("pulsenews_prefs", Context.MODE_PRIVATE)
 
@@ -76,6 +83,7 @@ class NewsRepository(
         val highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true)
         val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
         val colorfulCards = prefs.getBoolean(KEY_COLORFUL_CARDS, true)
+        val showMarketTicker = prefs.getBoolean(KEY_SHOW_MARKET_TICKER, true)
         return UserPreferences(
             themeMode = themeMode,
             colorPalette = palette,
@@ -86,7 +94,8 @@ class NewsRepository(
             noImageMode = noImageMode,
             highRefreshRate = highRefreshRate,
             autoExtractEnabled = autoExtractEnabled,
-            colorfulCards = colorfulCards
+            colorfulCards = colorfulCards,
+            showMarketTicker = showMarketTicker
         )
     }
 
@@ -123,6 +132,65 @@ class NewsRepository(
 
     fun saveColorfulCards(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_COLORFUL_CARDS, enabled).apply()
+    }
+
+    fun saveShowMarketTicker(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_MARKET_TICKER, enabled).apply()
+    }
+
+    // --- Market Watchlist & Cached Quotes ---
+
+    fun loadMarketWatchlist(): List<MarketWatchItem> {
+        val raw = prefs.getString(KEY_MARKET_WATCHLIST, null) ?: return MarketDataService.defaultWatchlist
+        return runCatching {
+            val arr = JSONArray(raw)
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { MarketWatchItem.fromJson(it) }?.let { add(it) }
+                }
+            }
+            parsed.ifEmpty { MarketDataService.defaultWatchlist }
+        }.getOrDefault(MarketDataService.defaultWatchlist)
+    }
+
+    fun saveMarketWatchlist(items: List<MarketWatchItem>) {
+        val arr = JSONArray()
+        items.forEach { arr.put(it.toJson()) }
+        prefs.edit().putString(KEY_MARKET_WATCHLIST, arr.toString()).apply()
+    }
+
+    fun loadCachedMarketQuotes(): Map<String, MarketQuote> {
+        val raw = prefs.getString(KEY_MARKET_QUOTES_CACHE, null) ?: return emptyMap()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val map = linkedMapOf<String, MarketQuote>()
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { MarketQuote.fromJson(it) }?.let { q ->
+                    map[q.item.symbol] = q
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveCachedMarketQuotes(quotes: Map<String, MarketQuote>) {
+        val arr = JSONArray()
+        quotes.values.forEach { arr.put(it.toJson()) }
+        prefs.edit().putString(KEY_MARKET_QUOTES_CACHE, arr.toString()).apply()
+    }
+
+    suspend fun fetchMarketQuotes(watchlist: List<MarketWatchItem>): List<MarketQuote> {
+        val fetched = marketDataService.fetchQuotes(watchlist)
+        if (fetched.isNotEmpty()) {
+            val merged = loadCachedMarketQuotes().toMutableMap()
+            fetched.forEach { merged[it.item.symbol] = it }
+            saveCachedMarketQuotes(merged)
+        }
+        return fetched
+    }
+
+    suspend fun searchMarketSymbols(query: String): List<MarketWatchItem> {
+        return marketDataService.searchSymbols(query)
     }
 
     fun triggerBackgroundExtraction() {
@@ -453,6 +521,43 @@ class NewsRepository(
         Result.success(sourceDao.getById(newId) ?: saved)
     }
 
+    suspend fun subscribeFeedPack(pack: FeedStarterPack): Int = withContext(Dispatchers.IO) {
+        val insertedSources = mutableListOf<RssSourceEntity>()
+        pack.feeds.forEach { feed ->
+            if (sourceDao.getByFeedUrl(feed.feedUrl) == null) {
+                val entity = RssSourceEntity(
+                    title = feed.title,
+                    feedUrl = feed.feedUrl,
+                    siteUrl = feed.siteUrl,
+                    description = feed.description,
+                    category = feed.category,
+                    region = feed.region.name,
+                    cityName = feed.cityName,
+                    iconUrl = feed.iconUrl,
+                    healthStatus = HealthStatus.UNKNOWN.name
+                )
+                val newId = sourceDao.insert(entity)
+                if (newId != -1L) {
+                    insertedSources.add(entity.copy(id = newId))
+                }
+            }
+        }
+        if (insertedSources.isNotEmpty()) {
+            val semaphore = Semaphore(4)
+            coroutineScope {
+                insertedSources.map { src ->
+                    async {
+                        semaphore.withPermit {
+                            refreshSingleSourceInternal(src)
+                        }
+                    }
+                }.awaitAll()
+            }
+            if (loadPreferences().autoExtractEnabled) FullArticleSyncWorker.enqueue(appContext)
+        }
+        insertedSources.size
+    }
+
     suspend fun deleteSource(sourceId: Long) = withContext(Dispatchers.IO) {
         sourceDao.deleteById(sourceId)
     }
@@ -485,5 +590,8 @@ class NewsRepository(
         private const val KEY_HIGH_REFRESH_RATE = "pref_high_refresh_rate"
         private const val KEY_AUTO_EXTRACT = "pref_auto_extract"
         private const val KEY_COLORFUL_CARDS = "pref_colorful_cards"
+        private const val KEY_SHOW_MARKET_TICKER = "pref_show_market_ticker"
+        private const val KEY_MARKET_WATCHLIST = "pref_market_watchlist_v1"
+        private const val KEY_MARKET_QUOTES_CACHE = "pref_market_quotes_cache_v1"
     }
 }

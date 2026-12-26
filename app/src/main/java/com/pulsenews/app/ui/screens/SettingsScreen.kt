@@ -65,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -74,6 +73,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Diamond
 import com.pulsenews.app.BuildConfig
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.FeedLayoutMode
@@ -97,6 +98,8 @@ fun SettingsScreen(
     onPaletteSelected: (AppColorPalette) -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
     onColorfulCardsChange: (Boolean) -> Unit,
+    onShowMarketTickerChange: (Boolean) -> Unit,
+    onOpenWatchlistSheet: () -> Unit,
     onNoImageModeChange: (Boolean) -> Unit,
     onHighRefreshRateChange: (Boolean) -> Unit,
     onAutoExtractChange: (Boolean) -> Unit,
@@ -112,11 +115,12 @@ fun SettingsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val healthColors = LocalHealthColors.current
     val issueCount = uiState.errorCount + uiState.degradedCount
+    val cs = MaterialTheme.colorScheme
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(cs.background)
             .nestedScroll(chromeController.nestedScrollConnection)
     ) {
         LazyColumn(
@@ -129,14 +133,15 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Vibrant RSS Sources & Feed Health Hub Card
+            // 1. Calm, Expressive RSS Sources & Feed Health Hub Card
             item(key = "sources_hub") {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer
                     ),
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .bouncyClickable(onClick = onOpenSources)
@@ -144,11 +149,6 @@ fun SettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFFF97316), Color(0xFFEC4899), Color(0xFF8B5CF6))
-                                )
-                            )
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -161,34 +161,34 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(MaterialShapes.Sunny.toShape())
-                                    .background(Color.White.copy(alpha = 0.24f)),
+                                    .background(cs.primary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.RssFeed,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = cs.onPrimary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "RSS Sources & Health",
+                                    text = "RSS Sources & Packs",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
+                                    color = cs.onPrimaryContainer
                                 )
                                 Text(
                                     text = "${uiState.sources.size} feeds · ${uiState.healthyCount} healthy" +
                                         if (issueCount > 0) " · $issueCount issues" else "",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = cs.onPrimaryContainer.copy(alpha = 0.82f)
                                 )
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = "Open RSS Sources",
-                                tint = Color.White
+                                tint = cs.onPrimaryContainer
                             )
                         }
 
@@ -199,8 +199,8 @@ fun SettingsScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.White.copy(alpha = 0.22f),
-                                contentColor = Color.White
+                                color = cs.surface.copy(alpha = 0.55f),
+                                contentColor = cs.onSurface
                             ) {
                                 Text(
                                     text = if (issueCount == 0) "All Feeds Operational" else "$issueCount Feed Issues",
@@ -213,8 +213,8 @@ fun SettingsScreen(
                             Surface(
                                 onClick = onCheckAllHealth,
                                 shape = RoundedCornerShape(50),
-                                color = Color.White,
-                                contentColor = Color(0xFF9D174D)
+                                color = cs.primary,
+                                contentColor = cs.onPrimary
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -230,15 +230,15 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Appearance & Playful Theme Section
+            // 2. Appearance & Theme Section
             item(key = "appearance") {
-                SettingsSectionCard(title = "APPEARANCE & COLORS") {
+                SettingsSectionCard(title = "APPEARANCE & TONE") {
                     SettingsSwitchRow(
                         icon = Icons.Rounded.AutoAwesome,
-                        badgeStart = Color(0xFFEC4899),
-                        badgeEnd = Color(0xFFF59E0B),
-                        title = "Colorful Gradient Cards",
-                        subtitle = "Give every article card its own vibrant cheerful gradient",
+                        badgeStart = Color(0xFF6D28D9),
+                        badgeEnd = Color(0xFF2563EB),
+                        title = "Subtle Card Tints",
+                        subtitle = "Soft editorial color wash per story card (off for crisp monochrome)",
                         checked = uiState.colorfulCards,
                         onCheckedChange = onColorfulCardsChange
                     )
@@ -450,9 +450,34 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. News & Storage Section
+            // 4. Markets, Local News & Storage Section
             item(key = "news_storage") {
-                SettingsSectionCard(title = "NEWS & STORAGE") {
+                SettingsSectionCard(title = "MARKETS, NEWS & STORAGE") {
+                    SettingsSwitchRow(
+                        icon = Icons.AutoMirrored.Rounded.ShowChart,
+                        badgeStart = Color(0xFF0E8A5F),
+                        badgeEnd = Color(0xFF0EA5E9),
+                        title = "Market & Bullion Ticker",
+                        subtitle = "Show Gold, Silver, indices & stocks bar at top of Today",
+                        checked = uiState.showMarketTicker,
+                        onCheckedChange = onShowMarketTickerChange
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Diamond,
+                        badgeStart = Color(0xFFB5780B),
+                        badgeEnd = Color(0xFFD97706),
+                        title = "Customize Market Watchlist",
+                        subtitle = "${uiState.marketWatchlist.size} pinned (${uiState.marketWatchlist.take(3).joinToString(", ") { it.shortLabel }})",
+                        onClick = onOpenWatchlistSheet
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
                     SettingsActionRow(
                         icon = Icons.Rounded.LocationCity,
                         badgeStart = Color(0xFFF59E0B),

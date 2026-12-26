@@ -77,6 +77,16 @@ import com.pulsenews.app.ui.components.HealthStatusBadge
 import com.pulsenews.app.ui.components.ScrollChromeController
 import com.pulsenews.app.ui.theme.LocalHealthColors
 import com.pulsenews.app.ui.util.Formatters
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import com.pulsenews.app.data.remote.FeedDiscoveryService
+import com.pulsenews.app.data.remote.FeedStarterPack
+import com.pulsenews.app.domain.model.DiscoveredFeed
+import com.pulsenews.app.ui.theme.PlayfulPalette
+import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.viewmodel.PulseUiState
 import com.pulsenews.app.ui.viewmodel.SourceHealthFilter
 
@@ -92,11 +102,14 @@ fun SourcesScreen(
     onOpenSourceArticles: (Long) -> Unit,
     onOpenSearchSheet: () -> Unit,
     onOpenCustomUrlSheet: () -> Unit,
+    onSubscribeFeed: (DiscoveredFeed) -> Unit,
+    onSubscribePack: (FeedStarterPack) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var sourcePendingDeletion by remember { mutableStateOf<RssSourceEntity?>(null) }
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val suggestedFeeds = uiState.suggestedFeeds
 
     Box(
         modifier = modifier
@@ -121,6 +134,27 @@ fun SourcesScreen(
                     onOpenSearchSheet = onOpenSearchSheet,
                     onOpenCustomUrlSheet = onOpenCustomUrlSheet
                 )
+            }
+
+            // One-tap Curated Starter Packs
+            item(key = "starter_packs_section") {
+                StarterPacksCarousel(
+                    subscribedUrls = uiState.subscribedFeedUrls,
+                    subscribingPackIds = uiState.subscribingPackIds,
+                    onSubscribePack = onSubscribePack
+                )
+            }
+
+            // Personalized Suggested Feeds Shelf (only unsubscribed high-signal feeds)
+            if (suggestedFeeds.isNotEmpty()) {
+                item(key = "suggested_feeds_section") {
+                    SuggestedFeedsShelf(
+                        feeds = suggestedFeeds,
+                        subscribingUrls = uiState.subscribingUrls,
+                        onSubscribeFeed = onSubscribeFeed,
+                        onSeeAll = onOpenSearchSheet
+                    )
+                }
             }
 
             if (uiState.sources.isNotEmpty()) {
@@ -621,6 +655,239 @@ private fun RssSourceCard(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete ${source.title}"
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterPacksCarousel(
+    subscribedUrls: Set<String>,
+    subscribingPackIds: Set<String>,
+    onSubscribePack: (FeedStarterPack) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "Starter Packs",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface
+            )
+            Text(
+                text = "· One-tap bundles",
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant
+            )
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(FeedDiscoveryService.starterPacks, key = { it.id }) { pack ->
+                val remainingCount = pack.feeds.count {
+                    it.feedUrl.trim().lowercase().trimEnd('/') !in subscribedUrls
+                }
+                val isBusy = pack.id in subscribingPackIds
+                val allAdded = remainingCount == 0
+                val palette = PlayfulPalette.categoryGradient(pack.category)
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.width(214.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = PlayfulPalette.expressiveShapeFor(pack.id.hashCode()),
+                                color = palette.badgeBg,
+                                contentColor = palette.badgeFg,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = PlayfulPalette.categoryIcon(pack.category),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pack.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${pack.feeds.size} verified feeds",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = pack.tagline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (allAdded) cs.secondaryContainer else cs.primaryContainer,
+                            contentColor = if (allAdded) cs.onSecondaryContainer else cs.onPrimaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyClickable(enabled = !allAdded && !isBusy, pressedScale = 0.94f) {
+                                    onSubscribePack(pack)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isBusy) {
+                                    LoadingIndicator(modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Adding…", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                } else if (allAdded) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Following Pack", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                } else {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "Add $remainingCount ${if (remainingCount == 1) "Feed" else "Feeds"}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestedFeedsShelf(
+    feeds: List<DiscoveredFeed>,
+    subscribingUrls: Set<String>,
+    onSubscribeFeed: (DiscoveredFeed) -> Unit,
+    onSeeAll: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Suggested for You",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface
+            )
+            TextButton(onClick = onSeeAll) {
+                Text("Browse All")
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(feeds, key = { "suggest_${it.feedUrl}" }) { feed ->
+                val key = feed.feedUrl.trim().lowercase().trimEnd('/')
+                val isBusy = key in subscribingUrls
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.width(196.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            ExpressiveSourceAvatar(
+                                title = feed.title,
+                                iconUrl = feed.iconUrl,
+                                size = 34.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = feed.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = feed.category,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = feed.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        FilledTonalButton(
+                            onClick = { onSubscribeFeed(feed) },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isBusy) {
+                                LoadingIndicator(modifier = Modifier.size(16.dp))
+                            } else {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Follow", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }

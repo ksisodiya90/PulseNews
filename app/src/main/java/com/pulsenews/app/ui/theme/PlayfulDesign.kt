@@ -1,9 +1,16 @@
 package com.pulsenews.app.ui.theme
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,11 +40,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -48,7 +58,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.Calendar
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Immutable
 data class CardGradientPalette(
@@ -65,216 +79,216 @@ data class CardGradientPalette(
 }
 
 /**
- * 8 joyful, refreshing Light-mode pastel-to-vibrant card gradients with WCAG AAA dark ink.
+ * 8 calm, editorial whisper-tint Light palettes:
+ * Dialed-back color saturation for effortless long-form scanning, paired with crisp accent ink.
  */
 private val LightCardGradients = listOf(
-    // 0. Electric Sky
+    // 0. Soft Mist Blue
     CardGradientPalette(
-        startColor = Color(0xFFE6F3FF),
-        endColor = Color(0xFFD6E6FF),
-        accent = Color(0xFF1565D8),
-        badgeBg = Color(0xFF1565D8),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFF9AC5FF),
-        titleColor = Color(0xFF0D2240),
-        bodyColor = Color(0xFF2B466B)
+        startColor = Color(0xFFF8FAFE),
+        endColor = Color(0xFFF1F5FC),
+        accent = Color(0xFF2563EB),
+        badgeBg = Color(0xFFE4EDFF),
+        badgeFg = Color(0xFF1D4ED8),
+        borderColor = Color(0xFFD6E2F5),
+        titleColor = Color(0xFF111827),
+        bodyColor = Color(0xFF475569)
     ),
-    // 1. Coral Peach
+    // 1. Warm Sand Coral
     CardGradientPalette(
-        startColor = Color(0xFFFFEFE6),
-        endColor = Color(0xFFFFDFD3),
-        accent = Color(0xFFD84315),
-        badgeBg = Color(0xFFD84315),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFFFFB496),
-        titleColor = Color(0xFF3E1508),
-        bodyColor = Color(0xFF6B3624)
+        startColor = Color(0xFFFFFAF7),
+        endColor = Color(0xFFFCF3EE),
+        accent = Color(0xFFD9532F),
+        badgeBg = Color(0xFFFFE8DF),
+        badgeFg = Color(0xFFB83B1A),
+        borderColor = Color(0xFFF3DDD3),
+        titleColor = Color(0xFF1C1917),
+        bodyColor = Color(0xFF57534E)
     ),
-    // 2. Emerald Mint
+    // 2. Sage Mist
     CardGradientPalette(
-        startColor = Color(0xFFE4FAF0),
-        endColor = Color(0xFFCFF4E4),
-        accent = Color(0xFF047857),
-        badgeBg = Color(0xFF047857),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFF8BE2BC),
-        titleColor = Color(0xFF063325),
-        bodyColor = Color(0xFF215745)
+        startColor = Color(0xFFF6FBF9),
+        endColor = Color(0xFFEEF7F3),
+        accent = Color(0xFF0F766E),
+        badgeBg = Color(0xFFDCF4EE),
+        badgeFg = Color(0xFF0D635C),
+        borderColor = Color(0xFFD0E9E1),
+        titleColor = Color(0xFF102420),
+        bodyColor = Color(0xFF475E59)
     ),
-    // 3. Violet Bloom
+    // 3. Soft Lavender Paper
     CardGradientPalette(
-        startColor = Color(0xFFF3ECFF),
-        endColor = Color(0xFFE7DAFF),
+        startColor = Color(0xFFFAF8FE),
+        endColor = Color(0xFFF4F0FC),
         accent = Color(0xFF6D28D9),
-        badgeBg = Color(0xFF6D28D9),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFFC7A8FF),
-        titleColor = Color(0xFF26104D),
-        bodyColor = Color(0xFF4D327A)
+        badgeBg = Color(0xFFECE4FF),
+        badgeFg = Color(0xFF5B21B6),
+        borderColor = Color(0xFFE1D8F5),
+        titleColor = Color(0xFF1A1626),
+        bodyColor = Color(0xFF524B66)
     ),
-    // 4. Warm Marigold
+    // 4. Warm Ivory Amber
     CardGradientPalette(
-        startColor = Color(0xFFFFF7DC),
-        endColor = Color(0xFFFFECC0),
+        startColor = Color(0xFFFFFCF5),
+        endColor = Color(0xFFFBF5E8),
         accent = Color(0xFFB45309),
-        badgeBg = Color(0xFFB45309),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFFFCD074),
-        titleColor = Color(0xFF3B2104),
-        bodyColor = Color(0xFF694418)
+        badgeBg = Color(0xFFFEF0D1),
+        badgeFg = Color(0xFF92400E),
+        borderColor = Color(0xFFEEE0C4),
+        titleColor = Color(0xFF1F1A11),
+        bodyColor = Color(0xFF5C5242)
     ),
-    // 5. Rose Berry
+    // 5. Blush Linen
     CardGradientPalette(
-        startColor = Color(0xFFFFEAF2),
-        endColor = Color(0xFFFFD6E7),
+        startColor = Color(0xFFFFF8FA),
+        endColor = Color(0xFFFCF0F4),
         accent = Color(0xFFBE185D),
-        badgeBg = Color(0xFFBE185D),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFFFF9FC7),
-        titleColor = Color(0xFF420A23),
-        bodyColor = Color(0xFF6E2948)
+        badgeBg = Color(0xFFFCE2EC),
+        badgeFg = Color(0xFF9D174D),
+        borderColor = Color(0xFFF2D5E0),
+        titleColor = Color(0xFF21131A),
+        bodyColor = Color(0xFF5E4752)
     ),
-    // 6. Aqua Lagoon
+    // 6. Seafoam Paper
     CardGradientPalette(
-        startColor = Color(0xFFE3FBF8),
-        endColor = Color(0xFFCBF5F0),
+        startColor = Color(0xFFF6FBFC),
+        endColor = Color(0xFFEDF6F8),
         accent = Color(0xFF0E7490),
-        badgeBg = Color(0xFF0E7490),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFF7FDCE8),
-        titleColor = Color(0xFF07313D),
-        bodyColor = Color(0xFF205361)
+        badgeBg = Color(0xFFDDF3F7),
+        badgeFg = Color(0xFF0C5F76),
+        borderColor = Color(0xFFCFE6EC),
+        titleColor = Color(0xFF102127),
+        bodyColor = Color(0xFF475C63)
     ),
-    // 7. Indigo Twilight
+    // 7. Slate Periwinkle
     CardGradientPalette(
-        startColor = Color(0xFFEBEEFF),
-        endColor = Color(0xFFDCE1FF),
+        startColor = Color(0xFFF8F9FE),
+        endColor = Color(0xFFF0F2FA),
         accent = Color(0xFF4338CA),
-        badgeBg = Color(0xFF4338CA),
-        badgeFg = Color(0xFFFFFFFF),
-        borderColor = Color(0xFFA7B2FF),
-        titleColor = Color(0xFF171645),
-        bodyColor = Color(0xFF383873)
+        badgeBg = Color(0xFFE5E7FF),
+        badgeFg = Color(0xFF3730A3),
+        borderColor = Color(0xFFD8DDF3),
+        titleColor = Color(0xFF141729),
+        bodyColor = Color(0xFF4C506B)
     )
 )
 
 /**
- * 8 rich, luminous jewel-tone gradients designed for Dark & AMOLED Pure Black screens
- * with crisp high-contrast light ink and glowing borders.
+ * 8 refined, low-glare Dark & AMOLED charcoal palettes with whisper-subtle colored tinting
+ * and ultra-legible high-contrast typography.
  */
 private val DarkCardGradients = listOf(
-    // 0. Electric Sky Night
+    // 0. Midnight Slate
     CardGradientPalette(
-        startColor = Color(0xFF10223D),
-        endColor = Color(0xFF0B172B),
-        accent = Color(0xFF6BB5FF),
-        badgeBg = Color(0xFF1A4E8A),
-        badgeFg = Color(0xFFE2F1FF),
-        borderColor = Color(0xFF2B6CB0),
-        titleColor = Color(0xFFF0F6FF),
-        bodyColor = Color(0xFFB5CCE8)
+        startColor = Color(0xFF141A24),
+        endColor = Color(0xFF10151E),
+        accent = Color(0xFF7CB8FF),
+        badgeBg = Color(0xFF1C2C45),
+        badgeFg = Color(0xFFD4E7FF),
+        borderColor = Color(0xFF24344D),
+        titleColor = Color(0xFFF3F6FA),
+        bodyColor = Color(0xFFAAB6C8)
     ),
-    // 1. Coral Sunset Night
+    // 1. Espresso Terracotta
     CardGradientPalette(
-        startColor = Color(0xFF361912),
-        endColor = Color(0xFF21100C),
-        accent = Color(0xFFFF9B73),
-        badgeBg = Color(0xFF8C3114),
-        badgeFg = Color(0xFFFFE7DC),
-        borderColor = Color(0xFFB54826),
-        titleColor = Color(0xFFFFF2EC),
-        bodyColor = Color(0xFFE5BEB0)
+        startColor = Color(0xFF1E1715),
+        endColor = Color(0xFF171210),
+        accent = Color(0xFFFFA585),
+        badgeBg = Color(0xFF3B241D),
+        badgeFg = Color(0xFFFFE0D4),
+        borderColor = Color(0xFF422C25),
+        titleColor = Color(0xFFFAF4F2),
+        bodyColor = Color(0xFFC2B2AC)
     ),
-    // 2. Emerald Forest Night
+    // 2. Deep Pine
     CardGradientPalette(
-        startColor = Color(0xFF0D2E23),
-        endColor = Color(0xFF081D16),
+        startColor = Color(0xFF121C1A),
+        endColor = Color(0xFF0E1614),
         accent = Color(0xFF5EEAD4),
-        badgeBg = Color(0xFF0F634A),
-        badgeFg = Color(0xFFD6FFF2),
-        borderColor = Color(0xFF1A8767),
-        titleColor = Color(0xFFECFFF7),
-        bodyColor = Color(0xFFB0DEC9)
+        badgeBg = Color(0xFF19352F),
+        badgeFg = Color(0xFFD1FAF0),
+        borderColor = Color(0xFF224039),
+        titleColor = Color(0xFFF1FAF7),
+        bodyColor = Color(0xFFA7C2BC)
     ),
-    // 3. Violet Bloom Night
+    // 3. Plum Charcoal
     CardGradientPalette(
-        startColor = Color(0xFF251540),
-        endColor = Color(0xFF170D29),
-        accent = Color(0xFFC4A7FF),
-        badgeBg = Color(0xFF562B9C),
-        badgeFg = Color(0xFFF0E6FF),
-        borderColor = Color(0xFF7B48CC),
-        titleColor = Color(0xFFF6F0FF),
-        bodyColor = Color(0xFFCEBFE8)
+        startColor = Color(0xFF1A1624),
+        endColor = Color(0xFF14111C),
+        accent = Color(0xFFC7B2FF),
+        badgeBg = Color(0xFF2F244A),
+        badgeFg = Color(0xFFEBE2FF),
+        borderColor = Color(0xFF382D54),
+        titleColor = Color(0xFFF6F3FC),
+        bodyColor = Color(0xFFB7AFC9)
     ),
-    // 4. Warm Amber Night
+    // 4. Warm Obsidian
     CardGradientPalette(
-        startColor = Color(0xFF33240C),
-        endColor = Color(0xFF1F1608),
-        accent = Color(0xFFFCD34D),
-        badgeBg = Color(0xFF855309),
-        badgeFg = Color(0xFFFFF4D1),
-        borderColor = Color(0xFFB87816),
-        titleColor = Color(0xFFFFF9E6),
-        bodyColor = Color(0xFFE5D1A1)
+        startColor = Color(0xFF1D1A13),
+        endColor = Color(0xFF16140F),
+        accent = Color(0xFFF6CE66),
+        badgeBg = Color(0xFF382E18),
+        badgeFg = Color(0xFFFFF0C4),
+        borderColor = Color(0xFF42371F),
+        titleColor = Color(0xFFFAF7F0),
+        bodyColor = Color(0xFFC4BCA8)
     ),
-    // 5. Rose Berry Night
+    // 5. Velvet Berry
     CardGradientPalette(
-        startColor = Color(0xFF381326),
-        endColor = Color(0xFF210B17),
-        accent = Color(0xFFFF8BC2),
-        badgeBg = Color(0xFF8F1C52),
-        badgeFg = Color(0xFFFFE3F0),
-        borderColor = Color(0xFFC23276),
-        titleColor = Color(0xFFFFF0F7),
-        bodyColor = Color(0xFFE5B8CE)
+        startColor = Color(0xFF1F151B),
+        endColor = Color(0xFF171014),
+        accent = Color(0xFFF99EC8),
+        badgeBg = Color(0xFF3D1F30),
+        badgeFg = Color(0xFFFFDFEE),
+        borderColor = Color(0xFF472739),
+        titleColor = Color(0xFFFAF2F6),
+        bodyColor = Color(0xFFC4AEB9)
     ),
-    // 6. Aqua Lagoon Night
+    // 6. Deep Cyan Slate
     CardGradientPalette(
-        startColor = Color(0xFF0C2D36),
-        endColor = Color(0xFF071C22),
-        accent = Color(0xFF67E8F9),
-        badgeBg = Color(0xFF0E6075),
-        badgeFg = Color(0xFFD9FAFF),
-        borderColor = Color(0xFF1B86A1),
-        titleColor = Color(0xFFECFDFF),
-        bodyColor = Color(0xFFB0DCE3)
+        startColor = Color(0xFF121B1F),
+        endColor = Color(0xFF0E1518),
+        accent = Color(0xFF6CE2F0),
+        badgeBg = Color(0xFF19323B),
+        badgeFg = Color(0xFFD6F7FC),
+        borderColor = Color(0xFF223D47),
+        titleColor = Color(0xFFF1F9FB),
+        bodyColor = Color(0xFFA8BFC6)
     ),
-    // 7. Indigo Twilight Night
+    // 7. Indigo Charcoal
     CardGradientPalette(
-        startColor = Color(0xFF1A1E45),
-        endColor = Color(0xFF10132E),
-        accent = Color(0xFFA5B4FC),
-        badgeBg = Color(0xFF373594),
-        badgeFg = Color(0xFFE8EAFF),
-        borderColor = Color(0xFF5555C7),
-        titleColor = Color(0xFFF0F2FF),
-        bodyColor = Color(0xFFC0C6EB)
+        startColor = Color(0xFF161826),
+        endColor = Color(0xFF11131E),
+        accent = Color(0xFFA9B4FF),
+        badgeBg = Color(0xFF262A4D),
+        badgeFg = Color(0xFFE5E8FF),
+        borderColor = Color(0xFF2F345C),
+        titleColor = Color(0xFFF3F4FC),
+        bodyColor = Color(0xFFB0B4CC)
     )
 )
 
 object PlayfulPalette {
 
     /**
-     * Picks a distinct, deterministic colorful gradient for each article card so every card
-     * feels vibrant and refreshing while remaining 100% stable during scrolling.
+     * Picks a calm, deterministic whisper-tint palette for each article card so the feed feels
+     * quietly varied and editorial while remaining 100% stable during scrolling.
      */
     @Composable
     fun cardGradientFor(seed: Long, category: String = ""): CardGradientPalette {
         val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
         val list = if (isDark) DarkCardGradients else LightCardGradients
         val catOffset = when (category.lowercase()) {
-            "india" -> 4        // Marigold / Saffron warmth
-            "local" -> 1        // Coral Peach
-            "world" -> 0        // Electric Sky
-            "tech" -> 3         // Violet Bloom
-            "science" -> 6      // Aqua Lagoon
-            "business" -> 2     // Emerald Mint
-            "sports" -> 5       // Rose Berry
-            "design" -> 7       // Indigo Twilight
+            "india" -> 4
+            "local" -> 1
+            "world" -> 0
+            "tech" -> 3
+            "science" -> 6
+            "business", "markets" -> 2
+            "sports" -> 5
+            "design" -> 7
             else -> 0
         }
-        // Blend category tone + article ID so cards still vary vibrantly across the feed!
         val index = abs((seed * 31L + catOffset * 3L).toInt()) % list.size
         return list[index]
     }
@@ -289,7 +303,7 @@ object PlayfulPalette {
             "world" -> 0
             "tech" -> 3
             "science" -> 6
-            "business" -> 2
+            "business", "markets" -> 2
             "sports" -> 5
             "design" -> 7
             else -> abs(category.hashCode()) % list.size
@@ -303,30 +317,53 @@ object PlayfulPalette {
         "world" -> Icons.Rounded.Public
         "tech" -> Icons.Rounded.Memory
         "science" -> Icons.Rounded.Science
-        "business" -> Icons.Rounded.BusinessCenter
+        "business", "markets" -> Icons.Rounded.BusinessCenter
         "sports" -> Icons.Rounded.SportsCricket
         "design" -> Icons.Rounded.Brush
         "all" -> Icons.Rounded.AutoAwesome
         else -> Icons.Rounded.Newspaper
     }
 
+    /**
+     * Refined theme-harmonized accent brush (calmer than rainbow, crisp in Light & Dark).
+     */
     @Composable
     fun cheerfulAccentBrush(): Brush {
         val cs = MaterialTheme.colorScheme
         return Brush.horizontalGradient(
-            listOf(
-                Color(0xFF3B82F6),
-                Color(0xFF8B5CF6),
-                Color(0xFFEC4899),
-                Color(0xFFF97316),
-                cs.primary
-            )
+            listOf(cs.primary, cs.tertiary, cs.secondary)
         )
+    }
+
+    /**
+     * Playful, warm greeting based on the user's local hour of day.
+     */
+    fun timeOfDayGreeting(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..21 -> "Good evening"
+            else -> "Late-night read"
+        }
+    }
+
+    /**
+     * Cycles through playful Material 3 Expressive organic shapes deterministically.
+     */
+    @Composable
+    fun expressiveShapeFor(seed: Int): Shape = when (abs(seed) % 5) {
+        0 -> MaterialShapes.Cookie9Sided.toShape()
+        1 -> MaterialShapes.Clover4Leaf.toShape()
+        2 -> MaterialShapes.SoftBurst.toShape()
+        3 -> MaterialShapes.Sunny.toShape()
+        else -> MaterialShapes.Pill.toShape()
     }
 }
 
 /**
- * Playful Material 3 Expressive gradient icon medallion clipped in a decorative shape.
+ * Refined Material 3 Expressive icon medallion with dialed-back tonal softness and playful shape.
+ * Optionally spins/bounces playfully on tap!
  */
 @Composable
 fun ColorfulIconBadge(
@@ -339,28 +376,151 @@ fun ColorfulIconBadge(
     shape: Shape = MaterialShapes.Cookie9Sided.toShape(),
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    // Soften saturated tones slightly for a calmer, modern editorial look
+    val softStart = if (isDark) startColor.copy(alpha = 0.24f) else startColor.copy(alpha = 0.14f)
+    val softEnd = if (isDark) endColor.copy(alpha = 0.30f) else endColor.copy(alpha = 0.20f)
+    val resolvedTint = if (iconTint == Color.White) {
+        if (isDark) startColor.copy(alpha = 0.95f) else startColor
+    } else {
+        iconTint
+    }
+
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(startColor, endColor))),
+            .background(Brush.linearGradient(listOf(softStart, softEnd))),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = iconTint,
+            tint = resolvedTint,
             modifier = Modifier.size(iconSize)
         )
     }
 }
 
 /**
- * Juicy 120Hz Material 3 Expressive spring-bounce click modifier with subtle haptic feedback.
+ * Playful interactive Material 3 Expressive emblem that wiggles & rotates with bouncy spring
+ * physics whenever [triggerKey] changes or the user taps it!
+ */
+@Composable
+fun PlayfulSpinningEmblem(
+    icon: ImageVector,
+    shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    triggerKey: Any? = null,
+    size: Dp = 42.dp,
+    iconSize: Dp = 21.dp,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    var tapCount by remember { mutableIntStateOf(0) }
+    val rotation = remember { Animatable(0f) }
+    val bounce = remember { Animatable(1f) }
+
+    LaunchedEffect(triggerKey, tapCount) {
+        if (tapCount > 0 || triggerKey != null) {
+            bounce.snapTo(0.86f)
+            rotation.animateTo(
+                targetValue = rotation.value + 45f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+            bounce.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+        }
+    }
+
+    val clickMod = if (onClick != null) {
+        Modifier.clickable {
+            tapCount++
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+    } else {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null
+        ) {
+            tapCount++
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = bounce.value
+                scaleY = bounce.value
+            }
+            .then(clickMod),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer { rotationZ = rotation.value }
+                .clip(shape)
+                .background(containerColor)
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Gentle floating breathing modifier for playful empty states and decorative accents.
+ */
+fun Modifier.playfulGentleFloat(amplitudeDp: Float = 5f): Modifier = composed {
+    val transition = rememberInfiniteTransition(label = "gentleFloat")
+    val offsetY by transition.animateFloat(
+        initialValue = -amplitudeDp,
+        targetValue = amplitudeDp,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "floatY"
+    )
+    val rot by transition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "floatRot"
+    )
+    this.graphicsLayer {
+        translationY = offsetY * density
+        rotationZ = rot
+    }
+}
+
+/**
+ * Juicy 120Hz Material 3 Expressive spring-bounce click modifier with lively tactile squish
+ * and subtle haptic tick.
  */
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.955f,
     hapticOnClick: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -393,7 +553,8 @@ fun Modifier.bouncyClickable(
 }
 
 /**
- * Playful popping bookmark button with expressive spring scale burst and haptic tick.
+ * Playful popping bookmark button with expressive spring scale burst,
+ * celebratory 6-dot sparkle burst ring, and tactile haptic click!
  */
 @Composable
 fun PlayfulBookmarkButton(
@@ -406,12 +567,15 @@ fun PlayfulBookmarkButton(
 ) {
     val haptic = LocalHapticFeedback.current
     val popScale = remember { Animatable(1f) }
+    val sparkProgress = remember { Animatable(0f) }
+    var userTriggered by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(isBookmarked) {
-        if (isBookmarked) {
-            popScale.snapTo(0.75f)
+    LaunchedEffect(userTriggered) {
+        if (userTriggered > 0 && isBookmarked) {
+            sparkProgress.snapTo(0.01f)
+            popScale.snapTo(0.70f)
             popScale.animateTo(
-                targetValue = 1.28f,
+                targetValue = 1.32f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
             )
             popScale.animateTo(
@@ -421,31 +585,70 @@ fun PlayfulBookmarkButton(
         }
     }
 
+    LaunchedEffect(userTriggered) {
+        if (userTriggered > 0 && isBookmarked) {
+            sparkProgress.snapTo(0f)
+            sparkProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing)
+            )
+            sparkProgress.snapTo(0f)
+        }
+    }
+
     IconButton(
         onClick = {
+            userTriggered++
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onClick()
         },
         modifier = modifier
     ) {
         Box(
-            modifier = Modifier
-                .size(iconSize + 10.dp)
-                .clip(CircleShape)
-                .background(if (isBookmarked) activeTint.copy(alpha = 0.18f) else Color.Transparent),
+            modifier = Modifier.size(iconSize + 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                contentDescription = if (isBookmarked) "Remove bookmark" else "Save story",
-                tint = if (isBookmarked) activeTint else inactiveTint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer {
-                        scaleX = popScale.value
-                        scaleY = popScale.value
+            // Celebratory sparkle dots burst on save
+            val p = sparkProgress.value
+            if (p > 0.01f && p < 0.99f) {
+                Canvas(modifier = Modifier.size(iconSize + 18.dp)) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val maxRadius = size.minDimension * 0.48f
+                    val radius = maxRadius * (0.35f + 0.65f * p)
+                    val dotAlpha = (1f - p).coerceIn(0f, 1f)
+                    val dotRadius = 2.6.dp.toPx() * (1f - 0.55f * p)
+                    for (i in 0 until 6) {
+                        val angle = (i * 60.0 - 30.0) * PI / 180.0
+                        val x = center.x + (radius * cos(angle)).toFloat()
+                        val y = center.y + (radius * sin(angle)).toFloat()
+                        drawCircle(
+                            color = activeTint.copy(alpha = dotAlpha),
+                            radius = dotRadius,
+                            center = Offset(x, y)
+                        )
                     }
-            )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(iconSize + 10.dp)
+                    .clip(CircleShape)
+                    .background(if (isBookmarked) activeTint.copy(alpha = 0.14f) else Color.Transparent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (isBookmarked) "Remove bookmark" else "Save story",
+                    tint = if (isBookmarked) activeTint else inactiveTint,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            scaleX = popScale.value
+                            scaleY = popScale.value
+                        }
+                )
+            }
         }
     }
 }

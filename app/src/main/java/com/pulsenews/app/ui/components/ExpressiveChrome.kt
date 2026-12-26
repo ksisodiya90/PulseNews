@@ -11,7 +11,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,9 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -57,6 +56,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pulsenews.app.ui.theme.PlayfulSpinningEmblem
 import com.pulsenews.app.ui.theme.bouncyClickable
 
 @Stable
@@ -157,29 +157,26 @@ fun ExpressiveFloatingHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (leadingIcon != null) {
-                    val iconBgModifier = if (leadingGradient != null) {
-                        Modifier.background(Brush.linearGradient(listOf(leadingGradient.first, leadingGradient.second)))
+                    val softContainer = if (leadingGradient != null) {
+                        leadingGradient.first.copy(alpha = 0.16f)
                     } else {
-                        Modifier.background(leadingContainerColor)
+                        leadingContainerColor
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(leadingShape)
-                            .then(iconBgModifier)
-                            .then(
-                                if (onLeadingClick != null) Modifier.clickable(onClick = onLeadingClick)
-                                else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = leadingIcon,
-                            contentDescription = null,
-                            tint = if (leadingGradient != null) Color.White else leadingContentColor,
-                            modifier = Modifier.size(21.dp)
-                        )
+                    val softContent = if (leadingGradient != null) {
+                        leadingGradient.first
+                    } else {
+                        leadingContentColor
                     }
+                    PlayfulSpinningEmblem(
+                        icon = leadingIcon,
+                        shape = leadingShape,
+                        containerColor = softContainer,
+                        contentColor = softContent,
+                        triggerKey = title,
+                        size = 42.dp,
+                        iconSize = 21.dp,
+                        onClick = onLeadingClick
+                    )
                 }
 
                 Column(
@@ -227,7 +224,7 @@ data class FloatingNavDestination(
 
 /**
  * Playful Material 3 Expressive Split Floating Bottom Dock:
- * Each destination gets its own cheerful active gradient pill + bouncy haptic tap!
+ * Calm, refined M3E tonal pill with springy icon scale bounce and haptic tap.
  */
 @Composable
 fun ExpressiveFloatingBottomDock(
@@ -245,6 +242,7 @@ fun ExpressiveFloatingBottomDock(
     val spatialSpring = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpring = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val haptic = LocalHapticFeedback.current
+    val cs = MaterialTheme.colorScheme
 
     AnimatedVisibility(
         visible = visible,
@@ -262,11 +260,11 @@ fun ExpressiveFloatingBottomDock(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                color = cs.surfaceContainerHigh.copy(alpha = 0.97f),
+                contentColor = cs.onSurface,
                 tonalElevation = 6.dp,
                 shadowElevation = 10.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.weight(1f, fill = false)
             ) {
                 Row(
@@ -276,25 +274,33 @@ fun ExpressiveFloatingBottomDock(
                 ) {
                     destinations.forEach { dest ->
                         val selected = selectedRoute == dest.route
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) cs.primaryContainer else Color.Transparent,
+                            label = "navPillBg"
+                        )
                         val pillFg by animateColorAsState(
-                            targetValue = if (selected) Color.White else dest.accentStart.copy(alpha = 0.88f),
+                            targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             label = "navPillFg"
                         )
                         val horizontalPad by animateDpAsState(
                             targetValue = if (selected) 16.dp else 12.dp,
                             label = "navPillPad"
                         )
+                        val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (selected) 1.12f else 1f,
+                            animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                            ),
+                            label = "navIconScale"
+                        )
 
                         Box(
                             modifier = Modifier
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(50))
-                                .then(
-                                    if (selected) Modifier.background(
-                                        Brush.linearGradient(listOf(dest.accentStart, dest.accentEnd))
-                                    ) else Modifier
-                                )
-                                .bouncyClickable(pressedScale = 0.93f) {
+                                .background(pillBg)
+                                .bouncyClickable(pressedScale = 0.92f) {
                                     onSelectDestination(dest)
                                 }
                                 .padding(horizontal = horizontalPad),
@@ -304,6 +310,12 @@ fun ExpressiveFloatingBottomDock(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val iconMod = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                                 if (dest.badgeCount > 0) {
                                     BadgedBox(
                                         badge = {
@@ -314,7 +326,7 @@ fun ExpressiveFloatingBottomDock(
                                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                             contentDescription = dest.label,
                                             tint = pillFg,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = iconMod
                                         )
                                     }
                                 } else {
@@ -322,7 +334,7 @@ fun ExpressiveFloatingBottomDock(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                         contentDescription = dest.label,
                                         tint = pillFg,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = iconMod
                                     )
                                 }
 
@@ -331,7 +343,7 @@ fun ExpressiveFloatingBottomDock(
                                         text = dest.label,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
+                                        color = pillFg,
                                         maxLines = 1
                                     )
                                 }
@@ -347,34 +359,32 @@ fun ExpressiveFloatingBottomDock(
                 targetValue = if (actionActive) 18.dp else 28.dp,
                 label = "dockActionShape"
             )
-            val buttonBrush = if (actionActive) {
-                Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFF97316)))
-            } else {
-                Brush.linearGradient(listOf(actionGradient.first, actionGradient.second))
-            }
+            val actionBg by animateColorAsState(
+                targetValue = if (actionActive) cs.tertiaryContainer else cs.primary,
+                label = "dockActionBg"
+            )
+            val actionFg by animateColorAsState(
+                targetValue = if (actionActive) cs.onTertiaryContainer else cs.onPrimary,
+                label = "dockActionFg"
+            )
 
             Surface(
                 shape = RoundedCornerShape(actionCorner),
-                color = Color.Transparent,
-                contentColor = Color.White,
-                shadowElevation = 10.dp,
+                color = actionBg,
+                contentColor = actionFg,
+                shadowElevation = 8.dp,
                 modifier = Modifier
                     .size(56.dp)
-                    .bouncyClickable(pressedScale = 0.90f) {
+                    .bouncyClickable(pressedScale = 0.89f) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onActionClick()
                     }
             ) {
-                Box(
-                    modifier = Modifier
-                        .background(buttonBrush)
-                        .clip(RoundedCornerShape(actionCorner)),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = actionIcon,
                         contentDescription = actionContentDescription,
-                        tint = Color.White,
+                        tint = actionFg,
                         modifier = Modifier.size(24.dp)
                     )
                 }

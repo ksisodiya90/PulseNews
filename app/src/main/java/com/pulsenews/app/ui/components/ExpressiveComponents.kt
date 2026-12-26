@@ -56,6 +56,7 @@ import com.pulsenews.app.ui.theme.LocalHealthColors
 import com.pulsenews.app.ui.theme.PlayfulBookmarkButton
 import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.theme.bouncyClickable
+import com.pulsenews.app.ui.theme.playfulGentleFloat
 import com.pulsenews.app.ui.util.Formatters
 import kotlin.math.abs
 
@@ -82,7 +83,7 @@ fun ExpressiveSourceAvatar(
         2 -> MaterialShapes.SoftBurst.toShape()
         else -> MaterialShapes.Sunny.toShape()
     }
-    val (gradStart, gradEnd) = AvatarGradientPairs[abs(shapeSeed) % AvatarGradientPairs.size]
+    val (gradStart, _) = AvatarGradientPairs[abs(shapeSeed) % AvatarGradientPairs.size]
     val initials = title.trim()
         .split(Regex("\\s+"))
         .take(2)
@@ -94,21 +95,21 @@ fun ExpressiveSourceAvatar(
         modifier = modifier
             .size(size)
             .clip(decorativeShape)
-            .background(Brush.linearGradient(listOf(gradStart, gradEnd))),
+            .background(gradStart.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = initials,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = Color.White
+            color = gradStart
         )
         if (!iconUrl.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .size(size * 0.62f)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f)),
+                    .background(Color.White.copy(alpha = 0.94f)),
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
@@ -216,20 +217,17 @@ fun ExpressiveEmptyState(
     ) {
         Box(
             modifier = Modifier
-                .size(104.dp)
+                .size(100.dp)
+                .playfulGentleFloat(amplitudeDp = 5f)
                 .clip(MaterialShapes.SoftBurst.toShape())
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFEC4899))
-                    )
-                ),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(44.dp)
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(42.dp)
             )
         }
         Spacer(Modifier.height(20.dp))

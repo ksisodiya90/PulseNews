@@ -50,6 +50,7 @@ import com.pulsenews.app.ui.components.ExpressiveFloatingBottomDock
 import com.pulsenews.app.ui.components.FloatingActionPopover
 import com.pulsenews.app.ui.components.FloatingActionPopoverItem
 import com.pulsenews.app.ui.components.FloatingNavDestination
+import com.pulsenews.app.ui.components.MarketWatchlistSheet
 import com.pulsenews.app.ui.components.rememberArticleBoundsRegistry
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
@@ -83,6 +84,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
     var showSearchSheet by rememberSaveable { mutableStateOf(false) }
     var showCustomUrlSheet by rememberSaveable { mutableStateOf(false) }
     var showCityPickerSheet by rememberSaveable { mutableStateOf(false) }
+    var showWatchlistSheet by rememberSaveable { mutableStateOf(false) }
     var sourcesActionPopoverExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentRoute) {
@@ -105,26 +107,20 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 route = ROUTE_TODAY,
                 label = "Today",
                 selectedIcon = Icons.Rounded.Newspaper,
-                unselectedIcon = Icons.Outlined.Newspaper,
-                accentStart = androidx.compose.ui.graphics.Color(0xFF2563EB),
-                accentEnd = androidx.compose.ui.graphics.Color(0xFF7C3AED)
+                unselectedIcon = Icons.Outlined.Newspaper
             ),
             FloatingNavDestination(
                 route = ROUTE_SAVED,
                 label = "Saved",
                 selectedIcon = Icons.Rounded.Bookmarks,
-                unselectedIcon = Icons.Outlined.Bookmarks,
-                accentStart = androidx.compose.ui.graphics.Color(0xFFEC4899),
-                accentEnd = androidx.compose.ui.graphics.Color(0xFFF97316)
+                unselectedIcon = Icons.Outlined.Bookmarks
             ),
             FloatingNavDestination(
                 route = ROUTE_SETTINGS,
                 label = "Settings",
                 selectedIcon = Icons.Rounded.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
-                badgeCount = issueCount,
-                accentStart = androidx.compose.ui.graphics.Color(0xFF059669),
-                accentEnd = androidx.compose.ui.graphics.Color(0xFF0EA5E9)
+                badgeCount = issueCount
             )
         )
     }
@@ -178,6 +174,10 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             chromeController = chromeController,
                             boundsRegistry = boundsRegistry,
                             onRefresh = { viewModel.refreshAllFeeds() },
+                            onRefreshMarkets = { viewModel.refreshMarketQuotes(silent = false) },
+                            onOpenWatchlistSheet = { showWatchlistSheet = true },
+                            onRemoveMarketItem = viewModel::removeMarketWatchItem,
+                            onOpenDiscoverFeeds = { showSearchSheet = true },
                             onScopeSelected = viewModel::selectScope,
                             onOpenCityPicker = { showCityPickerSheet = true },
                             onLayoutSelected = viewModel::setFeedLayoutMode,
@@ -218,6 +218,8 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onPaletteSelected = viewModel::setColorPalette,
                             onLayoutSelected = viewModel::setFeedLayoutMode,
                             onColorfulCardsChange = viewModel::setColorfulCards,
+                            onShowMarketTickerChange = viewModel::setShowMarketTicker,
+                            onOpenWatchlistSheet = { showWatchlistSheet = true },
                             onNoImageModeChange = viewModel::setNoImageMode,
                             onHighRefreshRateChange = viewModel::setHighRefreshRate,
                             onAutoExtractChange = viewModel::setAutoExtractEnabled,
@@ -244,7 +246,9 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                                 navigateTopLevel(ROUTE_TODAY)
                             },
                             onOpenSearchSheet = { showSearchSheet = true },
-                            onOpenCustomUrlSheet = { showCustomUrlSheet = true }
+                            onOpenCustomUrlSheet = { showCustomUrlSheet = true },
+                            onSubscribeFeed = viewModel::subscribeToDiscoveredFeed,
+                            onSubscribePack = viewModel::subscribeToPack
                         )
                     }
                 }
@@ -404,12 +408,29 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         )
     }
 
+    if (showWatchlistSheet) {
+        MarketWatchlistSheet(
+            showMarketTicker = uiState.showMarketTicker,
+            watchlist = uiState.marketWatchlist,
+            searchQuery = uiState.marketSearchQuery,
+            searchResults = uiState.marketSearchResults,
+            isSearching = uiState.isSearchingMarkets,
+            onToggleShowTicker = viewModel::setShowMarketTicker,
+            onSearchQueryChange = viewModel::updateMarketSearchQuery,
+            onAddItem = viewModel::addMarketWatchItem,
+            onRemoveItem = viewModel::removeMarketWatchItem,
+            onResetDefaults = viewModel::resetMarketWatchlist,
+            onDismiss = { showWatchlistSheet = false }
+        )
+    }
+
     if (showSearchSheet) {
         SearchFeedsBottomSheet(
             uiState = uiState,
             onQueryChange = viewModel::updateDiscoveryQuery,
             onCategoryFilterChange = viewModel::setDiscoveryCategoryFilter,
             onSubscribe = viewModel::subscribeToDiscoveredFeed,
+            onSubscribePack = viewModel::subscribeToPack,
             onSwitchToCustomUrl = {
                 showSearchSheet = false
                 showCustomUrlSheet = true
