@@ -1,6 +1,9 @@
 package com.pulsenews.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -114,7 +117,7 @@ fun SourcesScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .nestedScroll(chromeController.nestedScrollConnection)
     ) {
         LazyColumn(
@@ -215,13 +218,24 @@ fun SourcesScreen(
                 }
             } else {
                 items(uiState.filteredSources, key = { it.id }) { source ->
-                    RssSourceCard(
-                        source = source,
-                        isChecking = source.id in uiState.checkingSourceIds,
-                        onOpenArticles = { onOpenSourceArticles(source.id) },
-                        onCheckHealth = { onCheckSourceHealth(source) },
-                        onRequestDelete = { sourcePendingDeletion = source }
-                    )
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            fadeOutSpec = tween(160)
+                        )
+                    ) {
+                        RssSourceCard(
+                            source = source,
+                            isChecking = source.id in uiState.checkingSourceIds,
+                            onOpenArticles = { onOpenSourceArticles(source.id) },
+                            onCheckHealth = { onCheckSourceHealth(source) },
+                            onRequestDelete = { sourcePendingDeletion = source }
+                        )
+                    }
                 }
             }
         }

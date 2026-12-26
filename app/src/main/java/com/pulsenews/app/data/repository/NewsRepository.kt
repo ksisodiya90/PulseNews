@@ -46,6 +46,7 @@ data class UserPreferences(
     val highRefreshRate: Boolean = true,
     val autoExtractEnabled: Boolean = true,
     val colorfulCards: Boolean = true,
+    val dynamicBackground: Boolean = true,
     val showMarketTicker: Boolean = true,
     val personalizedRanking: Boolean = true,
     val groupStoryClusters: Boolean = true,
@@ -94,6 +95,7 @@ class NewsRepository(
         val highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true)
         val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
         val colorfulCards = prefs.getBoolean(KEY_COLORFUL_CARDS, true)
+        val dynamicBackground = prefs.getBoolean(KEY_DYNAMIC_BACKGROUND, true)
         val showMarketTicker = prefs.getBoolean(KEY_SHOW_MARKET_TICKER, true)
         val personalizedRanking = prefs.getBoolean(KEY_PERSONALIZED_RANKING, true)
         val groupStoryClusters = prefs.getBoolean(KEY_GROUP_CLUSTERS, true)
@@ -114,6 +116,7 @@ class NewsRepository(
             highRefreshRate = highRefreshRate,
             autoExtractEnabled = autoExtractEnabled,
             colorfulCards = colorfulCards,
+            dynamicBackground = dynamicBackground,
             showMarketTicker = showMarketTicker,
             personalizedRanking = personalizedRanking,
             groupStoryClusters = groupStoryClusters,
@@ -177,6 +180,10 @@ class NewsRepository(
 
     fun saveColorfulCards(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_COLORFUL_CARDS, enabled).apply()
+    }
+
+    fun saveDynamicBackground(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_BACKGROUND, enabled).apply()
     }
 
     fun saveShowMarketTicker(enabled: Boolean) {
@@ -812,6 +819,7 @@ class NewsRepository(
         private const val KEY_HIGH_REFRESH_RATE = "pref_high_refresh_rate"
         private const val KEY_AUTO_EXTRACT = "pref_auto_extract"
         private const val KEY_COLORFUL_CARDS = "pref_colorful_cards"
+        private const val KEY_DYNAMIC_BACKGROUND = "pref_dynamic_background"
         private const val KEY_SHOW_MARKET_TICKER = "pref_show_market_ticker"
         private const val KEY_MARKET_WATCHLIST = "pref_market_watchlist_v1"
         private const val KEY_MARKET_QUOTES_CACHE = "pref_market_quotes_cache_v1"

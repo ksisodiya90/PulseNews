@@ -73,8 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -106,6 +107,7 @@ fun SettingsScreen(
     onPaletteSelected: (AppColorPalette) -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
     onColorfulCardsChange: (Boolean) -> Unit,
+    onDynamicBackgroundChange: (Boolean) -> Unit,
     onShowMarketTickerChange: (Boolean) -> Unit,
     onOpenWatchlistSheet: () -> Unit,
     onOpenTopicControls: () -> Unit,
@@ -137,7 +139,7 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(cs.background)
+            .background(Color.Transparent)
             .nestedScroll(chromeController.nestedScrollConnection)
     ) {
         LazyColumn(
@@ -258,6 +260,21 @@ fun SettingsScreen(
                         subtitle = "Soft editorial color wash per story card (off for crisp monochrome)",
                         checked = uiState.colorfulCards,
                         onCheckedChange = onColorfulCardsChange
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.BlurOn,
+                        badgeStart = Color(0xFF0E7490),
+                        badgeEnd = Color(0xFF7C3AED),
+                        title = "Dynamic Ambient Background",
+                        subtitle = "Live GPU aurora glow adapting to your active tab, edition & theme",
+                        checked = uiState.dynamicBackground,
+                        onCheckedChange = onDynamicBackgroundChange
                     )
 
                     HorizontalDivider(
@@ -533,7 +550,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     SettingsSwitchRow(
-                        icon = Icons.Rounded.CompareArrows,
+                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
                         badgeStart = Color(0xFF0F766E),
                         badgeEnd = Color(0xFF0E7490),
                         title = "Multi-Source Story Clusters",

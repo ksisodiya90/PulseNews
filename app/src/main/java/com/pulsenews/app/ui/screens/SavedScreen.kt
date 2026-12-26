@@ -1,5 +1,8 @@
 package com.pulsenews.app.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +90,7 @@ fun SavedScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .nestedScroll(chromeController.nestedScrollConnection)
     ) {
         if (bookmarkedArticles.isEmpty()) {
@@ -164,7 +167,17 @@ fun SavedScreen(
                     }
                 } else {
                     items(filteredArticles, key = { it.id }) { article ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(220),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                fadeOutSpec = tween(160)
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             ArticleBigCard(
                                 article = article,
                                 isFeatured = false,

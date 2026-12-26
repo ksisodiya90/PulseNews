@@ -2,7 +2,13 @@ package com.pulsenews.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -400,12 +406,28 @@ fun HeaderPillIconButton(
     onClick: () -> Unit,
     highlighted: Boolean = false,
     tint: Color? = null,
+    isSpinning: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val bg = if (highlighted) MaterialTheme.colorScheme.primaryContainer
     else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
     val fg = tint ?: if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
     else MaterialTheme.colorScheme.onSurface
+
+    val spinAngle = if (isSpinning) {
+        val transition = rememberInfiniteTransition(label = "headerIconSpin")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "spinAngle"
+        ).value
+    } else {
+        0f
+    }
 
     Surface(
         onClick = onClick,
@@ -419,7 +441,11 @@ fun HeaderPillIconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = fg,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        if (isSpinning) rotationZ = spinAngle
+                    }
             )
         }
     }

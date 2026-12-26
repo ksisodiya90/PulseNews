@@ -2,6 +2,9 @@ package com.pulsenews.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -207,7 +210,7 @@ fun NewsFeedScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
             .nestedScroll(chromeController.nestedScrollConnection)
     ) {
         PullToRefreshBox(
@@ -293,7 +296,12 @@ fun NewsFeedScreen(
 
                 AnimatedContent(
                     targetState = uiState.feedLayoutMode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(
+                            initialScale = 0.97f,
+                            animationSpec = tween(240)
+                        )) togetherWith fadeOut(tween(150))
+                    },
                     label = "layoutModeTransition"
                 ) { layoutMode ->
                     when (layoutMode) {
@@ -328,7 +336,16 @@ fun NewsFeedScreen(
                                             } else null,
                                             onClick = { onArticleClick(first, 34f) },
                                             onBookmarkClick = { onBookmarkClick(first.id) },
-                                            modifier = Modifier.trackArticleBounds(boundsRegistry, first.id)
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = tween(240),
+                                                    placementSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    ),
+                                                    fadeOutSpec = tween(160)
+                                                )
+                                                .trackArticleBounds(boundsRegistry, first.id)
                                         )
                                     }
                                     items(clusters.drop(1), key = { it.lead.id }) { cluster ->
@@ -346,7 +363,16 @@ fun NewsFeedScreen(
                                             } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
-                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = tween(240),
+                                                    placementSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    ),
+                                                    fadeOutSpec = tween(160)
+                                                )
+                                                .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -381,7 +407,16 @@ fun NewsFeedScreen(
                                             } else null,
                                             onClick = { onArticleClick(article, 20f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
-                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = tween(220),
+                                                    placementSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    ),
+                                                    fadeOutSpec = tween(150)
+                                                )
+                                                .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -418,7 +453,16 @@ fun NewsFeedScreen(
                                             } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
-                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = tween(220),
+                                                    placementSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    ),
+                                                    fadeOutSpec = tween(150)
+                                                )
+                                                .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -455,7 +499,16 @@ fun NewsFeedScreen(
                                             } else null,
                                             onClick = { onArticleClick(article, 26f) },
                                             onBookmarkClick = { onBookmarkClick(article.id) },
-                                            modifier = Modifier.trackArticleBounds(boundsRegistry, article.id)
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = tween(220),
+                                                    placementSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    ),
+                                                    fadeOutSpec = tween(150)
+                                                )
+                                                .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
                                 }
@@ -497,6 +550,7 @@ fun NewsFeedScreen(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "Refresh feeds",
                 tint = headerGradient.first,
+                isSpinning = uiState.isRefreshing,
                 onClick = onRefresh
             )
         }

@@ -48,9 +48,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.ui.components.ActiveArticleTransform
 import com.pulsenews.app.ui.components.DailyDigestAndArchiveSheet
+import com.pulsenews.app.ui.components.DynamicAmbientBackground
 import com.pulsenews.app.ui.components.ExpandableArticleContainerOverlay
 import com.pulsenews.app.ui.components.ExpressiveFloatingBottomDock
 import com.pulsenews.app.ui.components.FloatingActionPopover
@@ -244,6 +250,14 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Living 120Hz dynamic ambient aurora mesh adapting to active tab, news scope & theme
+            DynamicAmbientBackground(
+                enabled = uiState.dynamicBackground,
+                currentRoute = currentRoute,
+                selectedScope = uiState.selectedScope,
+                themeMode = uiState.themeMode
+            )
+
             val backgroundScale = 1f - (readerExpandProgress * 0.035f)
             Box(
                 modifier = Modifier
@@ -256,6 +270,22 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 NavHost(
                     navController = navController,
                     startDestination = ROUTE_TODAY,
+                    enterTransition = {
+                        fadeIn(animationSpec = tween(250)) +
+                            scaleIn(initialScale = 0.965f, animationSpec = tween(280))
+                    },
+                    exitTransition = {
+                        fadeOut(animationSpec = tween(180)) +
+                            scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+                    },
+                    popEnterTransition = {
+                        fadeIn(animationSpec = tween(240)) +
+                            scaleIn(initialScale = 0.975f, animationSpec = tween(260))
+                    },
+                    popExitTransition = {
+                        fadeOut(animationSpec = tween(180)) +
+                            scaleOut(targetScale = 0.965f, animationSpec = tween(180))
+                    },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     composable(ROUTE_TODAY) {
@@ -321,6 +351,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onPaletteSelected = viewModel::setColorPalette,
                             onLayoutSelected = viewModel::setFeedLayoutMode,
                             onColorfulCardsChange = viewModel::setColorfulCards,
+                            onDynamicBackgroundChange = viewModel::setDynamicBackground,
                             onShowMarketTickerChange = viewModel::setShowMarketTicker,
                             onOpenWatchlistSheet = { showWatchlistSheet = true },
                             onOpenTopicControls = { showTopicControlsSheet = true },
