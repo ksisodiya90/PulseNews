@@ -2,8 +2,12 @@ package com.pulsenews.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -14,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +35,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -60,7 +67,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -91,11 +100,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -104,7 +119,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -113,7 +130,10 @@ import coil3.compose.AsyncImage
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.data.remote.DictionaryEntry
 import com.pulsenews.app.data.remote.DictionaryLookupResult
+import com.pulsenews.app.data.remote.DictionaryService
 import com.pulsenews.app.data.remote.UrlSecurity
+import com.pulsenews.app.data.remote.WebLookupEntry
+import com.pulsenews.app.data.remote.WebLookupResult
 import com.pulsenews.app.data.remote.WordLookupHelper
 import com.pulsenews.app.data.remote.WordSpan
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
@@ -127,8 +147,10 @@ import com.pulsenews.app.ui.theme.resolveAppFontFamily
 import com.pulsenews.app.ui.util.ArticleAudioController
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.util.rememberAdaptiveImageModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun ArticleReaderScreen(
@@ -146,6 +168,7 @@ fun ArticleReaderScreen(
     onSaveToReadingList: (articleId: Long, listName: String) -> Unit,
     onSaveHighlight: (article: ArticleEntity, quoteText: String) -> Unit,
     onLookupWord: suspend (String) -> DictionaryLookupResult,
+    onLookupWebTerm: suspend (term: String, articleContext: String) -> WebLookupResult,
     onFontScaleChange: (Float) -> Unit,
     onAppFontFamilyChange: (AppFontFamily) -> Unit,
     modifier: Modifier = Modifier
@@ -160,30 +183,80 @@ fun ArticleReaderScreen(
     var lightboxImageUrl by remember { mutableStateOf<String?>(null) }
     var loadGalleryUnderDataSaver by remember(article?.id) { mutableStateOf(false) }
 
-    // Press-and-Hold Single-Word Dictionary Lookup + in-place word highlight state
-    var dictionaryWord by remember { mutableStateOf<String?>(null) }
-    var activeWordHighlight by remember { mutableStateOf<ActiveWordHighlight?>(null) }
-    var dictionaryLookupNonce by remember { mutableIntStateOf(0) }
-    var isLookingUpWord by remember { mutableStateOf(false) }
-    var dictionaryResult by remember { mutableStateOf<DictionaryLookupResult?>(null) }
+    // Root coordinates so floating word popover anchors directly at the pressed word
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
 
-    fun triggerWordLookup(word: String, highlight: ActiveWordHighlight? = null) {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        activeWordHighlight = highlight
-        dictionaryWord = word
-        dictionaryLookupNonce++
+    // Press-and-Hold Floating Popover state (Dictionary + Context-Aware Internet Lookup)
+    var lookupWord by remember { mutableStateOf<String?>(null) }
+    var lookupContext by remember { mutableStateOf("") }
+    var lookupTab by remember { mutableStateOf(WordLookupTab.DICTIONARY) }
+    var activeWordHighlight by remember { mutableStateOf<ActiveWordHighlight?>(null) }
+    var activeWordAnchor by remember { mutableStateOf<WordAnchorRect?>(null) }
+    var lookupNonce by remember { mutableIntStateOf(0) }
+    var isLookingUpDict by remember { mutableStateOf(false) }
+    var isLookingUpWeb by remember { mutableStateOf(false) }
+    var dictionaryResult by remember { mutableStateOf<DictionaryLookupResult?>(null) }
+    var webLookupResult by remember { mutableStateOf<WebLookupResult?>(null) }
+
+    fun dismissWordPopover() {
+        lookupWord = null
+        activeWordHighlight = null
+        activeWordAnchor = null
     }
 
-    LaunchedEffect(dictionaryWord, dictionaryLookupNonce) {
-        val target = dictionaryWord
+    fun triggerWordLookup(
+        word: String,
+        contextSnippet: String = "",
+        preferWeb: Boolean = false,
+        highlight: ActiveWordHighlight? = null,
+        anchor: WordAnchorRect? = activeWordAnchor
+    ) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        activeWordHighlight = highlight
+        activeWordAnchor = anchor
+        lookupContext = contextSnippet
+        lookupTab = if (preferWeb) WordLookupTab.WEB else WordLookupTab.DICTIONARY
+        lookupWord = word
+        lookupNonce++
+    }
+
+    BackHandler(enabled = lookupWord != null) {
+        dismissWordPopover()
+    }
+
+    // Run Dictionary & Context-Aware Web Lookup concurrently so switching tabs is instant!
+    LaunchedEffect(lookupWord, lookupNonce) {
+        val target = lookupWord
         if (target.isNullOrBlank()) {
             dictionaryResult = null
-            isLookingUpWord = false
+            webLookupResult = null
+            isLookingUpDict = false
+            isLookingUpWeb = false
         } else {
-            isLookingUpWord = true
+            isLookingUpDict = true
+            isLookingUpWeb = true
             dictionaryResult = null
-            dictionaryResult = onLookupWord(target)
-            isLookingUpWord = false
+            webLookupResult = null
+            val ctx = lookupContext
+            val dictDeferred = async { onLookupWord(target) }
+            val webDeferred = async { onLookupWebTerm(target, ctx) }
+
+            val dRes = dictDeferred.await()
+            dictionaryResult = dRes
+            isLookingUpDict = false
+
+            val wRes = webDeferred.await()
+            webLookupResult = wRes
+            isLookingUpWeb = false
+
+            // Smart seamless fallback: if Dictionary found nothing but Web Lookup did, switch cleanly!
+            if (lookupTab == WordLookupTab.DICTIONARY &&
+                dRes !is DictionaryLookupResult.Found &&
+                wRes is WebLookupResult.Found
+            ) {
+                lookupTab = WordLookupTab.WEB
+            }
         }
     }
 
@@ -227,6 +300,10 @@ fun ArticleReaderScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .onGloballyPositioned { coords ->
+                rootCoords = coords
+                rootSize = coords.size
+            }
     ) {
         if (article == null) {
             Box(
@@ -342,19 +419,23 @@ fun ArticleReaderScreen(
                     }
                 }
 
-                // Editorial Headline (press & hold any word for instant dictionary meaning)
+                // Editorial Headline (press & hold any word for anchored Dictionary / Web Lookup)
                 WordLookupText(
                     text = article.title,
                     blockKey = "headline",
+                    rootCoords = rootCoords,
                     activeHighlight = activeWordHighlight,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.ExtraBold
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    onWordLongPress = { span ->
+                    onWordLongPress = { span, anchor ->
                         triggerWordLookup(
                             word = span.word,
-                            highlight = ActiveWordHighlight("headline", span.start, span.end)
+                            contextSnippet = "${article.title} ${article.summary}",
+                            preferWeb = span.preferWebLookup,
+                            highlight = ActiveWordHighlight("headline", span.start, span.end),
+                            anchor = anchor
                         )
                     },
                     onTap = { chromeController.toggle() }
@@ -528,15 +609,19 @@ fun ArticleReaderScreen(
                                             WordLookupText(
                                                 text = bullet,
                                                 blockKey = "tldr_$bullet",
+                                                rootCoords = rootCoords,
                                                 activeHighlight = activeWordHighlight,
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     lineHeight = 19.sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                onWordLongPress = { span ->
+                                                onWordLongPress = { span, anchor ->
                                                     triggerWordLookup(
                                                         word = span.word,
-                                                        highlight = ActiveWordHighlight("tldr_$bullet", span.start, span.end)
+                                                        contextSnippet = "${article.title} $bullet",
+                                                        preferWeb = span.preferWebLookup,
+                                                        highlight = ActiveWordHighlight("tldr_$bullet", span.start, span.end),
+                                                        anchor = anchor
                                                     )
                                                 },
                                                 onTap = { chromeController.toggle() }
@@ -551,14 +636,14 @@ fun ArticleReaderScreen(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                // Subtle hint for press-and-hold Dictionary lookup
+                // Subtle hint for press-and-hold anchored Dictionary & Web Lookup
                 Text(
-                    text = "Tip: Press and hold any word to look up its dictionary meaning",
+                    text = "Tip: Press and hold any word for instant Dictionary & Web Lookup",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
 
-                // Structured Full-Article Text Blocks with press-and-hold single-word Dictionary lookup
+                // Structured Full-Article Text Blocks with anchored press-and-hold Dictionary & Web Lookup
                 textBlocks.forEachIndexed { idx, block ->
                     val blockKey = "block_$idx"
                     val isBeingSpoken = audioController.isActive &&
@@ -575,15 +660,19 @@ fun ArticleReaderScreen(
                             WordLookupText(
                                 text = headingText,
                                 blockKey = blockKey,
+                                rootCoords = rootCoords,
                                 activeHighlight = activeWordHighlight,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
-                                onWordLongPress = { span ->
+                                onWordLongPress = { span, anchor ->
                                     triggerWordLookup(
                                         word = span.word,
-                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                        contextSnippet = "${article.title} $headingText",
+                                        preferWeb = span.preferWebLookup,
+                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end),
+                                        anchor = anchor
                                     )
                                 },
                                 onTap = { chromeController.toggle() },
@@ -620,6 +709,7 @@ fun ArticleReaderScreen(
                                     WordLookupText(
                                         text = cleanQuote,
                                         blockKey = blockKey,
+                                        rootCoords = rootCoords,
                                         activeHighlight = activeWordHighlight,
                                         style = MaterialTheme.typography.bodyLarge.copy(
                                             fontStyle = FontStyle.Italic,
@@ -627,10 +717,13 @@ fun ArticleReaderScreen(
                                             lineHeight = bodyLineHeight
                                         ),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        onWordLongPress = { span ->
+                                        onWordLongPress = { span, anchor ->
                                             triggerWordLookup(
                                                 word = span.word,
-                                                highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                                contextSnippet = "${article.title} $cleanQuote",
+                                                preferWeb = span.preferWebLookup,
+                                                highlight = ActiveWordHighlight(blockKey, span.start, span.end),
+                                                anchor = anchor
                                             )
                                         },
                                         onTap = { chromeController.toggle() },
@@ -643,16 +736,20 @@ fun ArticleReaderScreen(
                             WordLookupText(
                                 text = block,
                                 blockKey = blockKey,
+                                rootCoords = rootCoords,
                                 activeHighlight = activeWordHighlight,
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontSize = bodyFontSize,
                                     lineHeight = bodyLineHeight
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
-                                onWordLongPress = { span ->
+                                onWordLongPress = { span, anchor ->
                                     triggerWordLookup(
                                         word = span.word,
-                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                        contextSnippet = "${article.title} $block",
+                                        preferWeb = span.preferWebLookup,
+                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end),
+                                        anchor = anchor
                                     )
                                 },
                                 onTap = { chromeController.toggle() },
@@ -989,6 +1086,37 @@ fun ArticleReaderScreen(
                 }
             }
         }
+
+        // Floating Anchored Word Lookup Popover (pops right out of the pressed word, no bottom sheet)
+        AnchoredWordLookupPopover(
+            word = lookupWord,
+            anchor = activeWordAnchor,
+            rootSize = rootSize,
+            statusBarTop = statusBarTop,
+            navBarBottom = navBarBottom,
+            activeTab = lookupTab,
+            isLoadingDict = isLookingUpDict,
+            isLoadingWeb = isLookingUpWeb,
+            dictResult = dictionaryResult,
+            webResult = webLookupResult,
+            onSelectTab = { lookupTab = it },
+            onPronounce = { audioController.pronounceWord(it) },
+            onLookupSynonym = { syn ->
+                triggerWordLookup(
+                    word = syn,
+                    contextSnippet = lookupContext,
+                    preferWeb = false,
+                    highlight = activeWordHighlight,
+                    anchor = activeWordAnchor
+                )
+            },
+            onSearchWeb = { query ->
+                openInCustomTab(context, DictionaryService.buildWebSearchUrl(query))
+            },
+            onOpenSourceUrl = { url -> openInCustomTab(context, url) },
+            onRetry = { lookupNonce++ },
+            onDismiss = ::dismissWordPopover
+        )
     }
 
     // Typography Bottom Sheet
@@ -1153,22 +1281,15 @@ fun ArticleReaderScreen(
         }
     }
 
-    // Instant Press-and-Hold Dictionary Bottom Sheet
-    dictionaryWord?.let { activeWord ->
-        DictionaryLookupSheet(
-            word = activeWord,
-            isLoading = isLookingUpWord,
-            result = dictionaryResult,
-            onPronounce = { audioController.pronounceWord(it) },
-            onLookupSynonym = { syn -> triggerWordLookup(syn, highlight = activeWordHighlight) },
-            onRetry = { dictionaryLookupNonce++ },
-            onDismiss = {
-                dictionaryWord = null
-                activeWordHighlight = null
-            }
-        )
-    }
 }
+
+private enum class WordLookupTab { DICTIONARY, WEB }
+
+private data class WordAnchorRect(
+    val centerX: Float,
+    val topY: Float,
+    val bottomY: Float
+)
 
 private data class ActiveWordHighlight(
     val blockKey: String,
@@ -1179,21 +1300,27 @@ private data class ActiveWordHighlight(
 /**
  * Cohesive article text component:
  * - Single tap: never interrupts reading with a dictionary popup (only toggles reader chrome).
- * - Press & hold on any word: highlights that exact word in place and opens its Dictionary meaning.
+ * - Press & hold on any word: highlights that exact word in place and computes its screen-relative
+ *   anchor bounds so the floating lookup popover pops right out of the word.
  */
 @Composable
 private fun WordLookupText(
     text: String,
     blockKey: String,
     activeHighlight: ActiveWordHighlight?,
+    rootCoords: LayoutCoordinates?,
     style: TextStyle,
     color: Color,
-    onWordLongPress: (WordSpan) -> Unit,
+    onWordLongPress: (WordSpan, WordAnchorRect?) -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    var textCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val latestRootCoords = androidx.compose.runtime.rememberUpdatedState(rootCoords)
+    val latestOnLongPress = androidx.compose.runtime.rememberUpdatedState(onWordLongPress)
+    val latestOnTap = androidx.compose.runtime.rememberUpdatedState(onTap)
 
     val highlightForBlock = activeHighlight?.takeIf {
         it.blockKey == blockKey && it.start >= 0 && it.end <= text.length && it.start < it.end
@@ -1221,283 +1348,624 @@ private fun WordLookupText(
         style = style,
         color = color,
         onTextLayout = { layoutResult = it },
-        modifier = modifier.pointerInput(text) {
-            detectTapGestures(
-                onTap = { onTap() },
-                onLongPress = { pressOffset ->
-                    val layout = layoutResult ?: return@detectTapGestures
-                    if (text.isEmpty()) return@detectTapGestures
-                    val charOffset = layout.getOffsetForPosition(pressOffset)
-                        .coerceIn(0, text.lastIndex)
-                    val charBox = layout.getBoundingBox(charOffset)
-                    val withinWordBounds = pressOffset.x >= charBox.left - 24f &&
-                        pressOffset.x <= charBox.right + 24f &&
-                        pressOffset.y >= charBox.top - 16f &&
-                        pressOffset.y <= charBox.bottom + 16f
-                    val span = if (withinWordBounds) {
-                        WordLookupHelper.extractWordSpanAtOffset(text, charOffset)
-                    } else null
-                    if (span != null) {
-                        onWordLongPress(span)
+        modifier = modifier
+            .onGloballyPositioned { textCoords = it }
+            .pointerInput(text) {
+                detectTapGestures(
+                    onTap = { latestOnTap.value() },
+                    onLongPress = { pressOffset ->
+                        val layout = layoutResult ?: return@detectTapGestures
+                        if (text.isEmpty()) return@detectTapGestures
+                        val charOffset = layout.getOffsetForPosition(pressOffset)
+                            .coerceIn(0, text.lastIndex)
+                        val charBox = layout.getBoundingBox(charOffset)
+                        val withinWordBounds = pressOffset.x >= charBox.left - 24f &&
+                            pressOffset.x <= charBox.right + 24f &&
+                            pressOffset.y >= charBox.top - 16f &&
+                            pressOffset.y <= charBox.bottom + 16f
+                        val span = if (withinWordBounds) {
+                            WordLookupHelper.extractWordSpanAtOffset(text, charOffset)
+                        } else null
+                        if (span != null) {
+                            val startBox = layout.getBoundingBox(span.start.coerceIn(0, text.lastIndex))
+                            val endBox = layout.getBoundingBox((span.end - 1).coerceIn(0, text.lastIndex))
+                            val sameLine = kotlin.math.abs(startBox.top - endBox.top) < 6f
+                            val wordLeft = if (sameLine) minOf(startBox.left, endBox.left) else charBox.left
+                            val wordRight = if (sameLine) maxOf(startBox.right, endBox.right) else charBox.right
+                            val wordTop = if (sameLine) minOf(startBox.top, endBox.top) else charBox.top
+                            val wordBottom = if (sameLine) maxOf(startBox.bottom, endBox.bottom) else charBox.bottom
+
+                            val rCoords = latestRootCoords.value
+                            val tCoords = textCoords
+                            val anchor = if (rCoords != null && tCoords != null && rCoords.isAttached && tCoords.isAttached) {
+                                val topLeft = rCoords.localPositionOf(tCoords, Offset(wordLeft, wordTop))
+                                val bottomRight = rCoords.localPositionOf(tCoords, Offset(wordRight, wordBottom))
+                                WordAnchorRect(
+                                    centerX = (topLeft.x + bottomRight.x) * 0.5f,
+                                    topY = topLeft.y,
+                                    bottomY = bottomRight.y
+                                )
+                            } else null
+                            latestOnLongPress.value(span, anchor)
+                        }
                     }
-                }
-            )
-        }
+                )
+            }
     )
 }
 
+/**
+ * Compact Material 3 Expressive floating popover anchored directly at the pressed word
+ * (inspired by Android launcher icon popups — no full-screen bottom sheet).
+ * Offers cohesive Dictionary + Context-Aware Web Lookup + 1-tap Google Search.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DictionaryLookupSheet(
-    word: String,
-    isLoading: Boolean,
-    result: DictionaryLookupResult?,
+private fun AnchoredWordLookupPopover(
+    word: String?,
+    anchor: WordAnchorRect?,
+    rootSize: IntSize,
+    statusBarTop: Dp,
+    navBarBottom: Dp,
+    activeTab: WordLookupTab,
+    isLoadingDict: Boolean,
+    isLoadingWeb: Boolean,
+    dictResult: DictionaryLookupResult?,
+    webResult: WebLookupResult?,
+    onSelectTab: (WordLookupTab) -> Unit,
     onPronounce: (String) -> Unit,
     onLookupSynonym: (String) -> Unit,
+    onSearchWeb: (String) -> Unit,
+    onOpenSourceUrl: (String) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val entry: DictionaryEntry? = (result as? DictionaryLookupResult.Found)?.entry
-    val displayWord = (entry?.word ?: word).replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+    val density = LocalDensity.current
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    var lastWord by remember { mutableStateOf("") }
+    var lastAnchor by remember { mutableStateOf<WordAnchorRect?>(null) }
+    if (!word.isNullOrBlank()) lastWord = word
+    if (anchor != null) lastAnchor = anchor
+
+    val isVisible = !word.isNullOrBlank() && rootSize.width > 0 && rootSize.height > 0
+    val displayKeyWord = word ?: lastWord
+    val effectiveAnchor = anchor ?: lastAnchor
+
+    var cardSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val horizontalMarginPx = with(density) { 14.dp.toPx() }
+    val gapPx = with(density) { 10.dp.toPx() }
+    val topSafePx = with(density) { (statusBarTop + 12.dp).toPx() }
+    val bottomSafePx = (rootSize.height - with(density) { (navBarBottom + 16.dp).toPx() })
+        .coerceAtLeast(topSafePx + 120f)
+
+    val maxWidthDp = with(density) {
+        ((rootSize.width - horizontalMarginPx * 2f).coerceAtLeast(240f)).toDp()
+    }.coerceAtMost(332.dp)
+    val cardWidthPx = with(density) { maxWidthDp.toPx() }
+    val measuredHeightPx = if (cardSize.height > 0) cardSize.height.toFloat() else with(density) { 280.dp.toPx() }
+
+    val targetCenterX = effectiveAnchor?.centerX ?: (rootSize.width * 0.5f)
+    val maxLeftX = (rootSize.width - cardWidthPx - horizontalMarginPx).coerceAtLeast(horizontalMarginPx)
+    val popupX = (targetCenterX - cardWidthPx * 0.5f).coerceIn(horizontalMarginPx, maxLeftX)
+
+    val spaceBelow = if (effectiveAnchor != null) bottomSafePx - (effectiveAnchor.bottomY + gapPx) else 0f
+    val spaceAbove = if (effectiveAnchor != null) (effectiveAnchor.topY - gapPx) - topSafePx else 0f
+    val placeBelow = effectiveAnchor == null || spaceBelow >= measuredHeightPx || spaceBelow >= spaceAbove
+
+    val maxTopY = (bottomSafePx - measuredHeightPx).coerceAtLeast(topSafePx)
+    val rawPopupY = when {
+        effectiveAnchor == null -> (rootSize.height - measuredHeightPx) * 0.42f
+        placeBelow -> effectiveAnchor.bottomY + gapPx
+        else -> effectiveAnchor.topY - gapPx - measuredHeightPx
+    }
+    val popupY = rawPopupY.coerceIn(topSafePx, maxTopY)
+
+    val pivotX = ((targetCenterX - popupX) / cardWidthPx.coerceAtLeast(1f)).coerceIn(0.14f, 0.86f)
+    val pivotY = if (effectiveAnchor == null) 0.5f else if (placeBelow) 0f else 1f
+    val transformOrigin = TransformOrigin(pivotX, pivotY)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle scrim that dismisses the popover on outside tap (keeps the highlighted word visible)
+        AnimatedVisibility(
+            visible = isVisible,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(110))
         ) {
-            // Clean Header: Word + IPA Phonetic + Pronounce Aloud
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.14f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
                     )
-                }
+            )
+        }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayWord,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val subtitleText = when {
-                        !entry?.phonetic.isNullOrBlank() -> entry?.phonetic.orEmpty()
-                        isLoading -> "Looking up meaning…"
-                        entry != null -> entry.sourceLabel
-                        else -> "Dictionary"
-                    }
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        // Anchored floating popover card springing right out of the pressed word
+        AnimatedVisibility(
+            visible = isVisible,
+            enter = scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = transformOrigin,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + fadeIn(animationSpec = tween(140)),
+            exit = scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = transformOrigin,
+                animationSpec = tween(110)
+            ) + fadeOut(animationSpec = tween(110)),
+            modifier = Modifier
+                .offset { IntOffset(popupX.roundToInt(), popupY.roundToInt()) }
+                .onSizeChanged { cardSize = it }
+        ) {
+            val dictEntry: DictionaryEntry? = (dictResult as? DictionaryLookupResult.Found)?.entry
+            val webEntry: WebLookupEntry? = (webResult as? WebLookupResult.Found)?.entry
 
-                // Pronounce aloud with Folio's HD Neural Voice
-                Surface(
-                    onClick = { onPronounce(entry?.word ?: word) },
-                    shape = CircleShape,
-                    color = cs.secondaryContainer,
-                    contentColor = cs.onSecondaryContainer,
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Pronounce word",
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+            val headerTitle = when {
+                activeTab == WordLookupTab.WEB && webEntry != null -> webEntry.title
+                activeTab == WordLookupTab.DICTIONARY && dictEntry != null ->
+                    dictEntry.word.replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+                else -> displayKeyWord
+            }
+            val headerSubtitle = when (activeTab) {
+                WordLookupTab.DICTIONARY -> when {
+                    !dictEntry?.phonetic.isNullOrBlank() -> dictEntry?.phonetic.orEmpty()
+                    isLoadingDict -> "Checking dictionary…"
+                    dictEntry != null -> dictEntry.sourceLabel
+                    else -> "English Dictionary"
+                }
+                WordLookupTab.WEB -> when {
+                    !webEntry?.subtitle.isNullOrBlank() -> webEntry?.subtitle.orEmpty()
+                    isLoadingWeb -> "Searching web context…"
+                    webEntry != null -> webEntry.sourceLabel
+                    else -> "Internet Lookup"
                 }
             }
 
-            if (isLoading) {
-                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = "Looking up “$word”…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
-            } else {
-                when (result) {
-                    is DictionaryLookupResult.Found -> {
-                        val found = result.entry
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            found.meanings.forEach { meaning ->
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = cs.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = cs.secondaryContainer,
-                                            contentColor = cs.onSecondaryContainer
-                                        ) {
-                                            Text(
-                                                text = meaning.partOfSpeech,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+                tonalElevation = 6.dp,
+                shadowElevation = 14.dp,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .width(maxWidthDp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {} // Consume taps inside popover
+                    )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Header: Term Title + Subtitle + Pronounce + Close
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = cs.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = headerSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                                        meaning.definitions.forEachIndexed { idx, def ->
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.Top
-                                            ) {
-                                                Text(
-                                                    text = "${idx + 1}.",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = cs.primary
-                                                )
-                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Text(
-                                                        text = def.definition,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = cs.onSurface
-                                                    )
-                                                    if (!def.example.isNullOrBlank()) {
-                                                        Text(
-                                                            text = "“${def.example}”",
-                                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                                fontStyle = FontStyle.Italic
-                                                            ),
-                                                            color = cs.onSurfaceVariant
-                                                        )
+                        Surface(
+                            onClick = { onPronounce(dictEntry?.word ?: displayKeyWord) },
+                            shape = CircleShape,
+                            color = cs.secondaryContainer,
+                            contentColor = cs.onSecondaryContainer,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = "Pronounce word",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                            color = cs.surfaceContainerHighest,
+                            contentColor = cs.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close lookup",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Cohesive 2-Pill Mode Switcher: Dictionary | Web Lookup
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = cs.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            val dictSelected = activeTab == WordLookupTab.DICTIONARY
+                            Surface(
+                                onClick = { onSelectTab(WordLookupTab.DICTIONARY) },
+                                shape = RoundedCornerShape(50),
+                                color = if (dictSelected) cs.primaryContainer else Color.Transparent,
+                                contentColor = if (dictSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = "Dictionary",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (dictSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            val webSelected = activeTab == WordLookupTab.WEB
+                            Surface(
+                                onClick = { onSelectTab(WordLookupTab.WEB) },
+                                shape = RoundedCornerShape(50),
+                                color = if (webSelected) cs.primaryContainer else Color.Transparent,
+                                contentColor = if (webSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Public,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = "Web Lookup",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (webSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Scrollable Concise Body
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 200.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (activeTab) {
+                            WordLookupTab.DICTIONARY -> {
+                                if (isLoadingDict) {
+                                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        text = "Looking up “$displayKeyWord”…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                } else {
+                                    when (dictResult) {
+                                        is DictionaryLookupResult.Found -> {
+                                            val found = dictResult.entry
+                                            found.meanings.forEach { meaning ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = cs.surfaceContainerLow,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = cs.secondaryContainer,
+                                                            contentColor = cs.onSecondaryContainer
+                                                        ) {
+                                                            Text(
+                                                                text = meaning.partOfSpeech,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+
+                                                        meaning.definitions.forEachIndexed { idx, def ->
+                                                            Row(
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                verticalAlignment = Alignment.Top
+                                                            ) {
+                                                                Text(
+                                                                    text = "${idx + 1}.",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = cs.primary
+                                                                )
+                                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    Text(
+                                                                        text = def.definition,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = cs.onSurface
+                                                                    )
+                                                                    if (!def.example.isNullOrBlank()) {
+                                                                        Text(
+                                                                            text = "“${def.example}”",
+                                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                                fontStyle = FontStyle.Italic
+                                                                            ),
+                                                                            color = cs.onSurfaceVariant
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (found.synonyms.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    found.synonyms.take(6).forEach { synonym ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = cs.surfaceContainerHighest,
+                                                            contentColor = cs.onSurface,
+                                                            modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
+                                                                onLookupSynonym(synonym)
+                                                            }
+                                                        ) {
+                                                            Text(
+                                                                text = synonym,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                            }
 
-                            if (found.synonyms.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "RELATED WORDS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = cs.primary
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        found.synonyms.forEach { synonym ->
+                                        is DictionaryLookupResult.NotFound -> {
+                                            Text(
+                                                text = "No standard dictionary entry for “$displayKeyWord”. Switch to Web Lookup for acronyms, exchanges, and proper names.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant
+                                            )
                                             Surface(
+                                                onClick = { onSelectTab(WordLookupTab.WEB) },
                                                 shape = RoundedCornerShape(50),
-                                                color = cs.surfaceContainerHigh,
-                                                contentColor = cs.onSurface,
-                                                modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                                    onLookupSynonym(synonym)
-                                                }
+                                                color = cs.primaryContainer,
+                                                contentColor = cs.onPrimaryContainer
                                             ) {
-                                                Text(
-                                                    text = synonym,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Text(
+                                                        text = "View Web Lookup",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                         }
+
+                                        is DictionaryLookupResult.Error -> {
+                                            Text(
+                                                text = dictResult.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                            Surface(
+                                                onClick = onRetry,
+                                                shape = RoundedCornerShape(50),
+                                                color = cs.secondaryContainer,
+                                                contentColor = cs.onSecondaryContainer
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Text("Retry", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+
+                                        null -> Unit
                                     }
                                 }
                             }
 
-                            Text(
-                                text = "Source: ${found.sourceLabel}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant
-                            )
-                        }
-                    }
+                            WordLookupTab.WEB -> {
+                                if (isLoadingWeb) {
+                                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        text = "Searching web for “$displayKeyWord”…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                } else {
+                                    when (webResult) {
+                                        is WebLookupResult.Found -> {
+                                            val entry = webResult.entry
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = cs.surfaceContainerLow,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = entry.summary,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "Source: ${entry.sourceLabel}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
 
-                    is DictionaryLookupResult.NotFound -> {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = cs.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "No dictionary entry found",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface
-                                )
-                                Text(
-                                    text = "“$word” looks like a proper name, acronym, or specialized term not listed in the dictionary.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                                        is WebLookupResult.NotFound -> {
+                                            Text(
+                                                text = "No quick encyclopedia summary found for “$displayKeyWord”. Use Search Google below for live results.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                        }
 
-                    is DictionaryLookupResult.Error -> {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = cs.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = result.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                                FilledTonalButton(
-                                    onClick = onRetry,
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Try Again")
+                                        is WebLookupResult.Error -> {
+                                            Text(
+                                                text = webResult.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                            Surface(
+                                                onClick = onRetry,
+                                                shape = RoundedCornerShape(50),
+                                                color = cs.secondaryContainer,
+                                                contentColor = cs.onSecondaryContainer
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Text("Retry", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+
+                                        null -> Unit
+                                    }
                                 }
                             }
                         }
                     }
 
-                    null -> Unit
+                    // Cohesive Footer Actions: Search Google + Optional Open Source
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { onSearchWeb(displayKeyWord) },
+                            shape = RoundedCornerShape(50),
+                            color = cs.secondaryContainer,
+                            contentColor = cs.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Search Google",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        val sourceUrl = if (activeTab == WordLookupTab.WEB) webEntry?.sourceUrl else null
+                        if (!sourceUrl.isNullOrBlank()) {
+                            Surface(
+                                onClick = { onOpenSourceUrl(sourceUrl) },
+                                shape = RoundedCornerShape(50),
+                                color = cs.surfaceContainerHighest,
+                                contentColor = cs.onSurface
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OpenInBrowser,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = "Read More",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

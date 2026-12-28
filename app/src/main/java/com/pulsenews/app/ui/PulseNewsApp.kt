@@ -606,6 +606,7 @@ fun PulseNewsApp(
                         onSaveToReadingList = viewModel::saveArticleToReadingList,
                         onSaveHighlight = viewModel::saveHighlight,
                         onLookupWord = viewModel::lookupDictionaryWord,
+                        onLookupWebTerm = viewModel::lookupWebTerm,
                         onFontScaleChange = viewModel::setReaderFontScale,
                         onAppFontFamilyChange = viewModel::setAppFontFamily
                     )

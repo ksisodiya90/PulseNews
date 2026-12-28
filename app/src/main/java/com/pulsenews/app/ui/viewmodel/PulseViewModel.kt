@@ -921,6 +921,10 @@ class PulseViewModel(
         return repository.lookupDictionaryWord(word)
     }
 
+    suspend fun lookupWebTerm(term: String, articleContext: String = ""): com.pulsenews.app.data.remote.WebLookupResult {
+        return repository.lookupWebTerm(term, articleContext)
+    }
+
     fun setReaderFontScale(scale: Float) {
         val clamped = scale.coerceIn(0.85f, 1.45f)
         repository.saveReaderTypography(clamped, localState.value.readerUseSerif)

@@ -13,8 +13,8 @@ android {
         applicationId = "com.pulsenews.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "12.2.0"
+        versionCode = 18
+        versionName = "13.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")

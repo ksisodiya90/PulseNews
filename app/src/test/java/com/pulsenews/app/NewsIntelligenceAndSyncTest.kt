@@ -334,4 +334,80 @@ class NewsIntelligenceAndSyncTest {
         assertEquals("Wiktionary", wiktEntry!!.sourceLabel)
         assertEquals("A printed sheet folded to form leaves of a book.", wiktEntry.meanings.first().definitions.first().definition)
     }
+
+    @Test
+    fun contextAwareWebLookupDisambiguatesAcronymsLikeMcx() {
+        val headline = "Gold futures rally on MCX as Indian commodity traders eye bullion demand"
+        val mcxIdx = headline.indexOf("MCX") + 1
+        val mcxSpan = com.pulsenews.app.data.remote.WordLookupHelper.extractWordSpanAtOffset(headline, mcxIdx)
+        assertNotNull(mcxSpan)
+        assertEquals("MCX", mcxSpan!!.word)
+        assertTrue(mcxSpan.preferWebLookup)
+
+        val rallyIdx = headline.indexOf("rally") + 2
+        val rallySpan = com.pulsenews.app.data.remote.WordLookupHelper.extractWordSpanAtOffset(headline, rallyIdx)
+        assertNotNull(rallySpan)
+        assertTrue(!rallySpan!!.preferWebLookup)
+
+        val contextKeywords = com.pulsenews.app.data.remote.WordLookupHelper.extractContextKeywords(headline, "MCX")
+        assertTrue("gold" in contextKeywords || "commodity" in contextKeywords || "indian" in contextKeywords)
+
+        val service = com.pulsenews.app.data.remote.DictionaryService()
+        val wikiSearchJson = """
+            {
+              "query": {
+                "search": [
+                  {
+                    "title": "MCX",
+                    "snippet": "MCX may refer to: 1110 in Roman numerals, ISO code, or an exchange."
+                  },
+                  {
+                    "title": "ISO 4217",
+                    "snippet": "ISO currency standard and related three-letter codes."
+                  },
+                  {
+                    "title": "Multi Commodity Exchange",
+                    "snippet": "Multi Commodity Exchange of India Limited (MCX) is a commodity derivatives exchange based in Mumbai for gold and silver bullion."
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val picked = service.pickBestWikipediaTitleFromSearchJson(wikiSearchJson, "MCX", contextKeywords)
+        assertEquals("Multi Commodity Exchange", picked)
+
+        val wikiSummaryJson = """
+            {
+              "type": "standard",
+              "title": "Multi Commodity Exchange",
+              "description": "Indian commodity derivatives exchange",
+              "extract": "Multi Commodity Exchange of India Limited (MCX) is a commodity exchange based in India. It trades bullion, energy, and base metals futures.",
+              "content_urls": {
+                "mobile": { "page": "https://en.m.wikipedia.org/wiki/Multi_Commodity_Exchange" }
+              }
+            }
+        """.trimIndent()
+        val webEntry = service.parseWikipediaSummaryJson(wikiSummaryJson)
+        assertNotNull(webEntry)
+        assertEquals("Multi Commodity Exchange", webEntry!!.title)
+        assertEquals("Indian commodity derivatives exchange", webEntry.subtitle)
+        assertEquals("Wikipedia", webEntry.sourceLabel)
+        assertEquals("https://en.m.wikipedia.org/wiki/Multi_Commodity_Exchange", webEntry.sourceUrl)
+
+        val ddgJson = """
+            {
+              "Heading": "MCX",
+              "Entity": "exchange",
+              "AbstractText": "Multi Commodity Exchange of India Limited is India's largest commodity derivatives exchange.",
+              "AbstractSource": "Wikipedia",
+              "AbstractURL": "https://en.wikipedia.org/wiki/Multi_Commodity_Exchange"
+            }
+        """.trimIndent()
+        val ddgEntry = service.parseDuckDuckGoJson(ddgJson, "MCX")
+        assertNotNull(ddgEntry)
+        assertEquals("Exchange", ddgEntry!!.subtitle)
+
+        val searchUrl = com.pulsenews.app.data.remote.DictionaryService.buildWebSearchUrl("MCX")
+        assertEquals("https://www.google.com/search?q=MCX", searchUrl)
+    }
 }

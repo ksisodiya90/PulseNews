@@ -2,7 +2,6 @@ package com.pulsenews.app.data.remote
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -38,10 +37,20 @@ data class DictionaryEntry(
     val sourceLabel: String = "Dictionary"
 )
 
+@Immutable
+data class WebLookupEntry(
+    val title: String,
+    val subtitle: String? = null,
+    val summary: String,
+    val sourceLabel: String = "Wikipedia",
+    val sourceUrl: String? = null
+)
+
 data class WordSpan(
     val word: String,
     val start: Int,
-    val end: Int
+    val end: Int,
+    val preferWebLookup: Boolean = false
 )
 
 sealed interface DictionaryLookupResult {
@@ -50,13 +59,26 @@ sealed interface DictionaryLookupResult {
     data class Error(val word: String, val message: String) : DictionaryLookupResult
 }
 
+sealed interface WebLookupResult {
+    data class Found(val entry: WebLookupEntry) : WebLookupResult
+    data class NotFound(val query: String) : WebLookupResult
+    data class Error(val query: String, val message: String) : WebLookupResult
+}
+
 /**
- * Extracts a clean, lookup-ready English word and its exact character span around a pressed
- * offset inside an article, plus morphological base-form candidates.
+ * Extracts a clean, lookup-ready word and its exact character span around a pressed offset
+ * inside an article, detects acronyms/entities (like MCX, RBI, SEBI, Nifty), and generates
+ * morphological base-form candidates.
  */
 object WordLookupHelper {
-    private val NON_ALPHA_EDGE = Regex("^[^\\p{L}]+|[^\\p{L}]+$")
-    private val VALID_WORD_REGEX = Regex("^[\\p{L}][\\p{L}'’\\-]{1,42}$")
+    private val NON_ALPHA_EDGE = Regex("^[^\\p{L}0-9]+|[^\\p{L}0-9]+$")
+    private val VALID_WORD_REGEX = Regex("^[\\p{L}][\\p{L}0-9'’\\-]{1,42}$")
+    private val CONTEXT_STOP_WORDS = setOf(
+        "the", "and", "for", "with", "that", "this", "from", "have", "were", "been",
+        "will", "into", "over", "after", "about", "their", "there", "which", "while",
+        "where", "what", "when", "they", "said", "says", "also", "more", "than", "then",
+        "some", "such", "only", "very", "just", "most", "even", "like", "your", "ours"
+    )
 
     fun extractWordAtOffset(text: String, offset: Int): String? {
         return extractWordSpanAtOffset(text, offset)?.word
@@ -81,9 +103,9 @@ object WordLookupHelper {
         var end = pivot + 1
         while (end < text.length && isWordChar(text[end])) end++
 
-        // Trim non-letter edges while preserving accurate highlight span
-        while (start < end && !text[start].isLetter()) start++
-        while (end > start && !text[end - 1].isLetter()) end--
+        // Trim non-alphanumeric edges while preserving accurate highlight span
+        while (start < end && !text[start].isLetterOrDigit()) start++
+        while (end > start && !text[end - 1].isLetterOrDigit()) end--
         if (end - start < 2) return null
 
         val rawSlice = text.substring(start, end)
@@ -96,7 +118,52 @@ object WordLookupHelper {
 
         if (cleanWord.length < 2 || !VALID_WORD_REGEX.matches(cleanWord)) return null
         if (cleanWord.count { it.isLetter() } < 2) return null
-        return WordSpan(word = cleanWord, start = start, end = end)
+
+        val preferWeb = looksLikeAcronymOrEntity(cleanWord, text, start)
+        return WordSpan(word = cleanWord, start = start, end = end, preferWebLookup = preferWeb)
+    }
+
+    /**
+     * Heuristically detects acronyms (e.g. MCX, RBI, SEBI, IPO, ISRO, NATO) and mid-sentence
+     * proper nouns (e.g. Sensex, Nvidia, Bengaluru) that are much better served by live
+     * Internet / Encyclopedia lookup than a plain English dictionary.
+     */
+    fun looksLikeAcronymOrEntity(word: String, fullText: String, startIndex: Int): Boolean {
+        val lettersOnly = word.filter { it.isLetter() }
+        if (lettersOnly.length in 2..6 && lettersOnly.all { it.isUpperCase() }) {
+            return true
+        }
+        // Mixed-case brand/entity (e.g. iPhone, OpenAI, YouTube)
+        if (word.length >= 3 && word.drop(1).any { it.isUpperCase() }) {
+            return true
+        }
+        // Capitalized proper noun in the middle of a sentence (preceded by non-sentence-ending char)
+        if (word.first().isUpperCase() && startIndex > 1) {
+            var prev = startIndex - 1
+            while (prev > 0 && fullText[prev].isWhitespace()) prev--
+            val prevChar = fullText[prev]
+            if (prevChar !in setOf('.', '!', '?', ':', '“', '"', '\n', '•')) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Extracts high-signal keywords from surrounding article headline/paragraph text to disambiguate
+     * acronyms like "MCX" (e.g., matching "Multi Commodity Exchange" when article mentions gold/india/exchange).
+     */
+    fun extractContextKeywords(contextText: String, excludeWord: String): Set<String> {
+        if (contextText.isBlank()) return emptySet()
+        val excludeLower = excludeWord.lowercase(Locale.ENGLISH)
+        return contextText
+            .lowercase(Locale.ENGLISH)
+            .split(Regex("[^a-z]+"))
+            .asSequence()
+            .filter { it.length >= 4 && it != excludeLower && it !in CONTEXT_STOP_WORDS }
+            .distinct()
+            .take(18)
+            .toSet()
     }
 
     /**
@@ -169,15 +236,17 @@ object WordLookupHelper {
     }
 
     private fun isWordChar(c: Char): Boolean {
-        return c.isLetter() || c == '\'' || c == '’' || c == '-'
+        return c.isLetterOrDigit() || c == '\'' || c == '’' || c == '-'
     }
 }
 
 /**
- * Low-latency HTTPS-only dictionary lookup service for Folio's Article Reader.
- * - Races Free Dictionary API, Wiktionary REST API, and morphological base stem IN PARALLEL
- *   so definitions arrive in a single network RTT instead of a multi-second sequential waterfall.
- * - Persists up to 300 looked-up words in a compact local JSON disk cache for 0ms repeat & offline lookups.
+ * Low-latency HTTPS-only Dictionary + Context-Aware Internet Lookup service for Folio's Article Reader.
+ * - Dictionary Mode: Races Free Dictionary API, Wiktionary REST API, and morphological base stems
+ *   in parallel + persists up to 300 entries on disk for 0ms repeat & offline lookups.
+ * - Internet Lookup Mode: Context-aware Wikipedia Search/Summary + DuckDuckGo Instant Answer
+ *   raced in parallel so acronyms & real-world terms (e.g. MCX, SEBI, RBI, NIFTY, Repo) resolve
+ *   to the exact relevant real-world meaning for the article being read.
  */
 class DictionaryService(
     private val client: OkHttpClient = fastDictionaryOkHttpClient(),
@@ -186,6 +255,11 @@ class DictionaryService(
     private val cache = object : LinkedHashMap<String, DictionaryEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DictionaryEntry>?): Boolean {
             return size > MAX_CACHE_ENTRIES
+        }
+    }
+    private val webCache = object : LinkedHashMap<String, WebLookupEntry>(48, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WebLookupEntry>?): Boolean {
+            return size > 150
         }
     }
     private var diskLoaded = false
@@ -234,8 +308,8 @@ class DictionaryService(
             }
         }
 
-        // Phase 1: Race exact word on Free Dictionary + Wiktionary + first stem (if inflected) in parallel!
-        val primaryTasks = buildList<suspend () -> FetchOutcome> {
+        // Phase 1: Race exact word on Free Dictionary + Wiktionary + first stem (if inflected) in parallel
+        val primaryTasks = buildList<suspend () -> FetchOutcome<DictionaryEntry>> {
             add { fetchFromFreeDictionary(primaryKey) }
             add { fetchFromWiktionary(primaryKey) }
             candidates.getOrNull(1)?.let { stem ->
@@ -245,14 +319,13 @@ class DictionaryService(
 
         val phase1 = raceForFirstHit(primaryTasks)
         if (phase1 is FetchOutcome.Hit) {
-            cacheEntry(primaryKey, phase1.entry)
-            return@withContext DictionaryLookupResult.Found(phase1.entry)
+            cacheEntry(primaryKey, phase1.value)
+            return@withContext DictionaryLookupResult.Found(phase1.value)
         }
 
-        // Phase 2 (only if inflected word had extra candidate stems not tried in Phase 1)
         val extraStems = candidates.drop(1).take(2)
         if (extraStems.isNotEmpty()) {
-            val secondaryTasks = buildList<suspend () -> FetchOutcome> {
+            val secondaryTasks = buildList<suspend () -> FetchOutcome<DictionaryEntry>> {
                 extraStems.forEach { stem ->
                     add { fetchFromWiktionary(stem) }
                 }
@@ -262,13 +335,13 @@ class DictionaryService(
             }
             val phase2 = raceForFirstHit(secondaryTasks)
             if (phase2 is FetchOutcome.Hit) {
-                cacheEntry(primaryKey, phase2.entry)
-                return@withContext DictionaryLookupResult.Found(phase2.entry)
+                cacheEntry(primaryKey, phase2.value)
+                return@withContext DictionaryLookupResult.Found(phase2.value)
             }
             if (phase2 == FetchOutcome.NetworkError && phase1 == FetchOutcome.NetworkError) {
                 return@withContext DictionaryLookupResult.Error(
                     word = rawWord,
-                    message = "Could not reach dictionary service. Check your connection and try again."
+                    message = "Could not reach dictionary. Check your connection and try again."
                 )
             }
         }
@@ -276,10 +349,43 @@ class DictionaryService(
         if (phase1 == FetchOutcome.NetworkError) {
             DictionaryLookupResult.Error(
                 word = rawWord,
-                message = "Could not reach dictionary service. Check your connection and try again."
+                message = "Could not reach dictionary. Check your connection and try again."
             )
         } else {
             DictionaryLookupResult.NotFound(rawWord)
+        }
+    }
+
+    /**
+     * Looks up a word, acronym, exchange, company, or concept on the live internet (Wikipedia +
+     * DuckDuckGo Instant Answer raced in parallel) using [articleContext] to disambiguate
+     * ambiguous acronyms like "MCX" -> "Multi Commodity Exchange".
+     */
+    suspend fun lookupWebTerm(rawTerm: String, articleContext: String = ""): WebLookupResult = withContext(Dispatchers.IO) {
+        val clean = rawTerm.trim()
+        if (clean.length < 2) return@withContext WebLookupResult.NotFound(rawTerm)
+
+        val contextKeywords = WordLookupHelper.extractContextKeywords(articleContext, clean)
+        val cacheKey = "${clean.lowercase(Locale.ENGLISH)}|${contextKeywords.take(3).sorted().joinToString(",")}"
+        synchronized(webCache) {
+            webCache[cacheKey]?.let { return@withContext WebLookupResult.Found(it) }
+        }
+
+        val tasks = listOf<suspend () -> FetchOutcome<WebLookupEntry>>(
+            { fetchFromWikipediaContextAware(clean, contextKeywords) },
+            { fetchFromDuckDuckGoInstant(clean) }
+        )
+
+        when (val outcome = raceForFirstHit(tasks)) {
+            is FetchOutcome.Hit -> {
+                synchronized(webCache) { webCache[cacheKey] = outcome.value }
+                WebLookupResult.Found(outcome.value)
+            }
+            FetchOutcome.NotFound -> WebLookupResult.NotFound(clean)
+            FetchOutcome.NetworkError -> WebLookupResult.Error(
+                query = clean,
+                message = "Could not reach web lookup. Check your connection or try Google Search."
+            )
         }
     }
 
@@ -291,9 +397,9 @@ class DictionaryService(
         persistCacheAsync()
     }
 
-    private suspend fun raceForFirstHit(tasks: List<suspend () -> FetchOutcome>): FetchOutcome = coroutineScope {
+    private suspend fun <T> raceForFirstHit(tasks: List<suspend () -> FetchOutcome<T>>): FetchOutcome<T> = coroutineScope {
         if (tasks.isEmpty()) return@coroutineScope FetchOutcome.NotFound
-        val channel = Channel<FetchOutcome>(capacity = tasks.size)
+        val channel = Channel<FetchOutcome<T>>(capacity = tasks.size)
         val jobs = tasks.map { block ->
             launch {
                 val result = runCatching { block() }.getOrDefault(FetchOutcome.NetworkError)
@@ -303,13 +409,11 @@ class DictionaryService(
 
         var hadNetworkError = false
         var hadNotFound = false
-        var hit: FetchOutcome.Hit? = null
 
         repeat(tasks.size) {
             val outcome = channel.receive()
             when (outcome) {
                 is FetchOutcome.Hit -> {
-                    hit = outcome
                     jobs.forEach { it.cancel() }
                     return@coroutineScope outcome
                 }
@@ -318,18 +422,235 @@ class DictionaryService(
             }
         }
 
-        hit ?: if (hadNotFound) FetchOutcome.NotFound
+        if (hadNotFound) FetchOutcome.NotFound
         else if (hadNetworkError) FetchOutcome.NetworkError
         else FetchOutcome.NotFound
     }
 
-    private sealed interface FetchOutcome {
-        data class Hit(val entry: DictionaryEntry) : FetchOutcome
-        data object NotFound : FetchOutcome
-        data object NetworkError : FetchOutcome
+    private sealed interface FetchOutcome<out T> {
+        data class Hit<T>(val value: T) : FetchOutcome<T>
+        data object NotFound : FetchOutcome<Nothing>
+        data object NetworkError : FetchOutcome<Nothing>
     }
 
-    private fun fetchFromFreeDictionary(word: String): FetchOutcome {
+    // --- Context-Aware Wikipedia + DuckDuckGo Internet Lookup ---
+
+    private fun fetchFromWikipediaContextAware(term: String, contextKeywords: Set<String>): FetchOutcome<WebLookupEntry> {
+        return try {
+            // 1. Search Wikipedia (with top 2 context terms if acronym/ambiguous, plus raw term)
+            val contextHint = contextKeywords.take(2).joinToString(" ")
+            val searchQuery = if (contextHint.isNotBlank() && term.length <= 6 && term.all { it.isUpperCase() || it.isDigit() }) {
+                "$term $contextHint"
+            } else {
+                term
+            }
+
+            val bestTitle = searchBestWikipediaTitle(searchQuery, term, contextKeywords)
+                ?: (if (searchQuery != term) searchBestWikipediaTitle(term, term, contextKeywords) else null)
+                ?: term
+
+            val summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary".toHttpUrl()
+                .newBuilder()
+                .addPathSegment(bestTitle.replace(" ", "_"))
+                .build()
+            val req = Request.Builder()
+                .url(summaryUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(req).execute().use { response ->
+                when {
+                    response.code == 404 -> FetchOutcome.NotFound
+                    !response.isSuccessful -> FetchOutcome.NetworkError
+                    else -> {
+                        val body = UrlSecurity.readBoundedString(response.body, MAX_RESPONSE_BYTES)
+                        val parsed = parseWikipediaSummaryJson(body)
+                        if (parsed != null) FetchOutcome.Hit(parsed) else FetchOutcome.NotFound
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            FetchOutcome.NetworkError
+        }
+    }
+
+    private fun searchBestWikipediaTitle(
+        query: String,
+        originalTerm: String,
+        contextKeywords: Set<String>
+    ): String? {
+        return runCatching {
+            val url = "https://en.wikipedia.org/w/api.php".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("action", "query")
+                .addQueryParameter("list", "search")
+                .addQueryParameter("srsearch", query)
+                .addQueryParameter("srlimit", "6")
+                .addQueryParameter("utf8", "1")
+                .addQueryParameter("format", "json")
+                .build()
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = UrlSecurity.readBoundedString(resp.body, MAX_RESPONSE_BYTES)
+                pickBestWikipediaTitleFromSearchJson(body, originalTerm, contextKeywords)
+            }
+        }.getOrNull()
+    }
+
+    internal fun pickBestWikipediaTitleFromSearchJson(
+        json: String,
+        originalTerm: String,
+        contextKeywords: Set<String>
+    ): String? {
+        if (json.isBlank()) return null
+        return runCatching {
+            val results = JSONObject(json)
+                .optJSONObject("query")
+                ?.optJSONArray("search")
+                ?: return null
+            if (results.length() == 0) return null
+
+            val termLower = originalTerm.lowercase(Locale.ENGLISH)
+            var bestTitle: String? = null
+            var bestScore = Double.NEGATIVE_INFINITY
+
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val title = item.optString("title", "").trim()
+                if (title.isBlank()) continue
+                val snippet = Jsoup.parse(item.optString("snippet", "")).text().lowercase(Locale.ENGLISH)
+                val titleLower = title.lowercase(Locale.ENGLISH)
+
+                var score = 10.0 - i * 1.1
+
+                // Strongly penalize disambiguation & Roman numeral / trivial ISO pages
+                if (titleLower.contains("(disambiguation)") || snippet.contains("may refer to")) {
+                    score -= 18.0
+                }
+                if (snippet.contains("roman numeral") || titleLower.startsWith("iso ")) {
+                    score -= 10.0
+                }
+
+                // Reward matching context keywords from the article being read (e.g., MCX + commodity/gold/India)
+                val combined = "$titleLower $snippet"
+                val contextHits = contextKeywords.count { kw -> combined.contains(kw) }
+                score += contextHits * 4.5
+
+                // Reward exact title match only when NOT a disambiguation page
+                if (titleLower == termLower && !snippet.contains("may refer to")) {
+                    score += 5.0
+                } else if (snippet.contains("($termLower)") || titleLower.contains(termLower)) {
+                    score += 3.0
+                }
+
+                if (score > bestScore) {
+                    bestScore = score
+                    bestTitle = title
+                }
+            }
+            bestTitle
+        }.getOrNull()
+    }
+
+    internal fun parseWikipediaSummaryJson(json: String): WebLookupEntry? {
+        if (json.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(json)
+            val type = obj.optString("type", "")
+            if (type.equals("disambiguation", ignoreCase = true)) return null
+            val title = obj.optString("title", "").trim()
+            val extract = obj.optString("extract", "").replace(Regex("\\s+"), " ").trim()
+            if (title.isBlank() || extract.length < 20) return null
+            val description = obj.optString("description", "").trim().takeIf { it.isNotBlank() }
+            val pageUrl = obj.optJSONObject("content_urls")
+                ?.optJSONObject("mobile")
+                ?.optString("page", "")
+                ?.takeIf { UrlSecurity.isSafeExternalWebUrl(it) }
+                ?: obj.optJSONObject("content_urls")
+                    ?.optJSONObject("desktop")
+                    ?.optString("page", "")
+                    ?.takeIf { UrlSecurity.isSafeExternalWebUrl(it) }
+
+            val conciseSummary = trimToConciseSentences(extract, maxChars = 340)
+            WebLookupEntry(
+                title = title,
+                subtitle = description,
+                summary = conciseSummary,
+                sourceLabel = "Wikipedia",
+                sourceUrl = pageUrl
+            )
+        }.getOrNull()
+    }
+
+    private fun fetchFromDuckDuckGoInstant(term: String): FetchOutcome<WebLookupEntry> {
+        return try {
+            val url = "https://api.duckduckgo.com/".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("q", term)
+                .addQueryParameter("format", "json")
+                .addQueryParameter("no_html", "1")
+                .addQueryParameter("skip_disambig", "1")
+                .build()
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return FetchOutcome.NetworkError
+                val body = UrlSecurity.readBoundedString(resp.body, MAX_RESPONSE_BYTES)
+                val parsed = parseDuckDuckGoJson(body, term)
+                if (parsed != null) FetchOutcome.Hit(parsed) else FetchOutcome.NotFound
+            }
+        } catch (_: Exception) {
+            FetchOutcome.NetworkError
+        }
+    }
+
+    internal fun parseDuckDuckGoJson(json: String, fallbackTerm: String): WebLookupEntry? {
+        if (json.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(json)
+            val abstractText = obj.optString("AbstractText", "").replace(Regex("\\s+"), " ").trim()
+            if (abstractText.length < 20) return null
+            val heading = obj.optString("Heading", fallbackTerm).trim().ifBlank { fallbackTerm }
+            val entity = obj.optString("Entity", "").trim()
+                .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+                .takeIf { it.isNotBlank() }
+            val source = obj.optString("AbstractSource", "Web").trim().ifBlank { "Web" }
+            val url = obj.optString("AbstractURL", "").trim().takeIf { UrlSecurity.isSafeExternalWebUrl(it) }
+            WebLookupEntry(
+                title = heading,
+                subtitle = entity,
+                summary = trimToConciseSentences(abstractText, maxChars = 340),
+                sourceLabel = source,
+                sourceUrl = url
+            )
+        }.getOrNull()
+    }
+
+    private fun trimToConciseSentences(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        val sentences = text.split(Regex("(?<=[.!?])\\s+"))
+        val sb = StringBuilder()
+        for (s in sentences) {
+            if (sb.isNotEmpty() && sb.length + s.length + 1 > maxChars) break
+            if (sb.isNotEmpty()) sb.append(' ')
+            sb.append(s)
+        }
+        val built = sb.toString().trim()
+        return if (built.length >= 40) built else text.take(maxChars - 1).trimEnd() + "…"
+    }
+
+    // --- Dictionary Providers ---
+
+    private fun fetchFromFreeDictionary(word: String): FetchOutcome<DictionaryEntry> {
         return try {
             val url = "https://api.dictionaryapi.dev/api/v2/entries/en".toHttpUrl()
                 .newBuilder()
@@ -356,7 +677,7 @@ class DictionaryService(
         }
     }
 
-    private fun fetchFromWiktionary(word: String): FetchOutcome {
+    private fun fetchFromWiktionary(word: String): FetchOutcome<DictionaryEntry> {
         return try {
             val url = "https://en.wiktionary.org/api/rest_v1/page/definition".toHttpUrl()
                 .newBuilder()
@@ -568,7 +889,7 @@ class DictionaryService(
     companion object {
         private const val MAX_CACHE_ENTRIES = 300
         private const val MAX_RESPONSE_BYTES = 256 * 1024
-        private const val USER_AGENT = "Folio/12.2 (Android News Reader; Dictionary Lookup)"
+        private const val USER_AGENT = "Folio/13.0 (Android News Reader; Dictionary & Web Lookup)"
 
         fun fastDictionaryOkHttpClient(): OkHttpClient = RssNetworkService.defaultOkHttpClient()
             .newBuilder()
@@ -576,5 +897,13 @@ class DictionaryService(
             .readTimeout(4, TimeUnit.SECONDS)
             .callTimeout(6, TimeUnit.SECONDS)
             .build()
+
+        fun buildWebSearchUrl(term: String): String {
+            return "https://www.google.com/search".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("q", term.trim())
+                .build()
+                .toString()
+        }
     }
 }

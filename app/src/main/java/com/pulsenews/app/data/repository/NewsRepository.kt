@@ -92,6 +92,10 @@ class NewsRepository(
         return dictionaryService.lookupWord(word)
     }
 
+    suspend fun lookupWebTerm(term: String, articleContext: String = ""): com.pulsenews.app.data.remote.WebLookupResult {
+        return dictionaryService.lookupWebTerm(term, articleContext)
+    }
+
     // --- Persisted Preferences ---
 
     fun loadPreferences(): UserPreferences {
