@@ -91,6 +91,7 @@ import com.pulsenews.app.BuildConfig
 import com.pulsenews.app.R
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.FeedLayoutMode
+import com.pulsenews.app.domain.model.FlipAnimationStyle
 import com.pulsenews.app.domain.model.ThemeMode
 import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.ScrollChromeController
@@ -110,6 +111,7 @@ fun SettingsScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onPaletteSelected: (AppColorPalette) -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
+    onFlipStyleSelected: (FlipAnimationStyle) -> Unit,
     onColorfulCardsChange: (Boolean) -> Unit,
     onDynamicBackgroundChange: (Boolean) -> Unit,
     onShowMarketTickerChange: (Boolean) -> Unit,
@@ -372,6 +374,33 @@ fun SettingsScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(mode.label, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Flip Card Animation",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlipAnimationStyle.entries.chunked(2).forEach { rowStyles ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowStyles.forEach { style ->
+                                    TonalToggleButton(
+                                        checked = uiState.flipAnimationStyle == style,
+                                        onCheckedChange = { onFlipStyleSelected(style) },
+                                        shapes = ToggleButtonDefaults.shapes(),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(style.shortLabel, maxLines = 1)
                                     }
                                 }
                             }

@@ -18,6 +18,7 @@ import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedHealthReport
 import com.pulsenews.app.domain.model.FeedLayoutMode
+import com.pulsenews.app.domain.model.FlipAnimationStyle
 import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
@@ -39,6 +40,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
+    val flipAnimationStyle: FlipAnimationStyle = FlipAnimationStyle.FLIPBOARD,
     val selectedCity: String = "Bengaluru",
     val readerFontScale: Float = 1.0f,
     val readerUseSerif: Boolean = false,
@@ -88,6 +90,9 @@ class NewsRepository(
         val layout = runCatching {
             FeedLayoutMode.valueOf(prefs.getString(KEY_FEED_LAYOUT, FeedLayoutMode.BIG_LIST.name) ?: FeedLayoutMode.BIG_LIST.name)
         }.getOrDefault(FeedLayoutMode.BIG_LIST)
+        val flipStyle = runCatching {
+            FlipAnimationStyle.valueOf(prefs.getString(KEY_FLIP_ANIMATION_STYLE, FlipAnimationStyle.FLIPBOARD.name) ?: FlipAnimationStyle.FLIPBOARD.name)
+        }.getOrDefault(FlipAnimationStyle.FLIPBOARD)
         val city = prefs.getString(KEY_SELECTED_CITY, "Bengaluru") ?: "Bengaluru"
         val fontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.45f)
         val useSerif = prefs.getBoolean(KEY_USE_SERIF, false)
@@ -109,6 +114,7 @@ class NewsRepository(
             themeMode = themeMode,
             colorPalette = palette,
             feedLayoutMode = layout,
+            flipAnimationStyle = flipStyle,
             selectedCity = city,
             readerFontScale = fontScale,
             readerUseSerif = useSerif,
@@ -184,6 +190,10 @@ class NewsRepository(
 
     fun saveDynamicBackground(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DYNAMIC_BACKGROUND, enabled).apply()
+    }
+
+    fun saveFlipAnimationStyle(style: FlipAnimationStyle) {
+        prefs.edit().putString(KEY_FLIP_ANIMATION_STYLE, style.name).apply()
     }
 
     fun saveShowMarketTicker(enabled: Boolean) {
@@ -812,6 +822,7 @@ class NewsRepository(
         private const val KEY_THEME_MODE = "pref_theme_mode"
         private const val KEY_COLOR_PALETTE = "pref_color_palette"
         private const val KEY_FEED_LAYOUT = "pref_feed_layout"
+        private const val KEY_FLIP_ANIMATION_STYLE = "pref_flip_animation_style"
         private const val KEY_SELECTED_CITY = "pref_selected_city"
         private const val KEY_FONT_SCALE = "pref_font_scale"
         private const val KEY_USE_SERIF = "pref_use_serif"

@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Newspaper
@@ -69,6 +72,7 @@ import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
 import com.pulsenews.app.ui.screens.CityPickerBottomSheet
 import com.pulsenews.app.ui.screens.CustomRssBottomSheet
+import com.pulsenews.app.ui.screens.FlipReadScreen
 import com.pulsenews.app.ui.screens.NewsFeedScreen
 import com.pulsenews.app.ui.screens.SavedScreen
 import com.pulsenews.app.ui.screens.SearchFeedsBottomSheet
@@ -82,6 +86,7 @@ import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
 
 private const val ROUTE_TODAY = "today"
+private const val ROUTE_FLIP = "flip"
 private const val ROUTE_SAVED = "saved"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SOURCES = "sources"
@@ -109,6 +114,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
     var showWatchlistSheet by rememberSaveable { mutableStateOf(false) }
     var showTopicControlsSheet by rememberSaveable { mutableStateOf(false) }
     var showDailyDigestSheet by rememberSaveable { mutableStateOf(false) }
+    var showFlipStyleSheet by rememberSaveable { mutableStateOf(false) }
     var sourcesActionPopoverExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Cross-Device Sync & OPML Storage Access Framework Launchers
@@ -208,6 +214,12 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                 unselectedIcon = Icons.Outlined.Newspaper
             ),
             FloatingNavDestination(
+                route = ROUTE_FLIP,
+                label = "Flip",
+                selectedIcon = Icons.Rounded.Flip,
+                unselectedIcon = Icons.Outlined.Flip
+            ),
+            FloatingNavDestination(
                 route = ROUTE_SAVED,
                 label = "Saved",
                 selectedIcon = Icons.Rounded.Bookmarks,
@@ -223,7 +235,10 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         )
     }
 
-    val isTopLevel = currentRoute == ROUTE_TODAY || currentRoute == ROUTE_SAVED || currentRoute == ROUTE_SETTINGS
+    val isTopLevel = currentRoute == ROUTE_TODAY ||
+        currentRoute == ROUTE_FLIP ||
+        currentRoute == ROUTE_SAVED ||
+        currentRoute == ROUTE_SETTINGS
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -320,6 +335,23 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                         )
                     }
 
+                    composable(ROUTE_FLIP) {
+                        FlipReadScreen(
+                            uiState = uiState,
+                            boundsRegistry = boundsRegistry,
+                            audioController = audioController,
+                            showStyleSheet = showFlipStyleSheet,
+                            onOpenStyleSheet = { showFlipStyleSheet = true },
+                            onDismissStyleSheet = { showFlipStyleSheet = false },
+                            onFlipStyleSelected = viewModel::setFlipAnimationStyle,
+                            onScopeSelected = viewModel::selectScope,
+                            onOpenCityPicker = { showCityPickerSheet = true },
+                            onRefresh = viewModel::refreshAllFeeds,
+                            onArticleClick = ::openArticleWithContainerTransform,
+                            onBookmarkClick = viewModel::toggleBookmark
+                        )
+                    }
+
                     composable(ROUTE_SAVED) {
                         SavedScreen(
                             bookmarkedArticles = uiState.bookmarkedArticles,
@@ -350,6 +382,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onThemeModeSelected = viewModel::setThemeMode,
                             onPaletteSelected = viewModel::setColorPalette,
                             onLayoutSelected = viewModel::setFeedLayoutMode,
+                            onFlipStyleSelected = viewModel::setFlipAnimationStyle,
                             onColorfulCardsChange = viewModel::setColorfulCards,
                             onDynamicBackgroundChange = viewModel::setDynamicBackground,
                             onShowMarketTickerChange = viewModel::setShowMarketTicker,
@@ -460,17 +493,20 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
             if (isTopLevel) {
                 val dockActionIcon = when (currentRoute) {
                     ROUTE_TODAY -> if (uiState.isArticleSearchActive) Icons.Rounded.Close else Icons.Rounded.Search
+                    ROUTE_FLIP -> Icons.Rounded.AutoAwesomeMotion
                     ROUTE_SAVED -> Icons.Rounded.Refresh
                     ROUTE_SETTINGS -> Icons.Rounded.RssFeed
                     else -> Icons.Rounded.Search
                 }
                 val dockActionLabel = when (currentRoute) {
                     ROUTE_TODAY -> if (uiState.isArticleSearchActive) "Close search" else "Search headlines"
+                    ROUTE_FLIP -> "Change flip animation style"
                     ROUTE_SAVED -> "Refresh feeds"
                     ROUTE_SETTINGS -> "Open RSS Sources"
                     else -> "Action"
                 }
-                val dockActionActive = currentRoute == ROUTE_TODAY && uiState.isArticleSearchActive
+                val dockActionActive = (currentRoute == ROUTE_TODAY && uiState.isArticleSearchActive) ||
+                    (currentRoute == ROUTE_FLIP && showFlipStyleSheet)
 
                 ExpressiveFloatingBottomDock(
                     visible = activeArticleTransform == null && chromeController.isVisible,
@@ -486,6 +522,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                                 viewModel.toggleArticleSearch(!uiState.isArticleSearchActive)
                                 chromeController.show()
                             }
+                            ROUTE_FLIP -> showFlipStyleSheet = true
                             ROUTE_SAVED -> viewModel.refreshAllFeeds()
                             ROUTE_SETTINGS -> navController.navigate(ROUTE_SOURCES)
                         }

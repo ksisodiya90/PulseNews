@@ -36,6 +36,33 @@ enum class FeedLayoutMode(val label: String) {
     STAGGERED_GRID("Pinterest")
 }
 
+enum class FlipAnimationStyle(
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    FLIPBOARD(
+        label = "Flipboard Fold",
+        shortLabel = "Flipboard",
+        description = "3D magazine page-turn with depth shading"
+    ),
+    FLIP_CLOCK(
+        label = "Flip Clock",
+        shortLabel = "Flip Clock",
+        description = "Crisp mechanical split-flap hinge snap"
+    ),
+    REELS(
+        label = "Insta Reels",
+        shortLabel = "Reels",
+        description = "Silky vertical momentum swipe & snap"
+    ),
+    CARD_DECK(
+        label = "Card Deck",
+        shortLabel = "Deck",
+        description = "Layered 3D stack rising into focus"
+    )
+}
+
 data class DiscoveredFeed(
     val title: String,
     val feedUrl: String,

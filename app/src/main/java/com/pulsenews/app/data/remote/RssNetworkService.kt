@@ -19,7 +19,7 @@ class RssNetworkService(
 ) {
     companion object {
         private const val DEGRADED_LATENCY_MS = 3500L
-        private const val USER_AGENT = "Folio/8.1 (Android; Material3Expressive RSS Reader)"
+        private const val USER_AGENT = "Folio/9.0 (Android; Material3Expressive RSS Reader)"
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

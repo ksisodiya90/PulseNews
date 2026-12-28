@@ -49,6 +49,11 @@ fun DynamicAmbientBackground(
 
     // Choose calm, mood-matched aurora tint pairs per tab & news scope
     val (targetOrb1, targetOrb2, targetOrb3) = when {
+        currentRoute == "flip" -> Triple(
+            Color(0xFF4F46E5), // Editorial Indigo
+            Color(0xFF0EA5E9), // Luminous Sky
+            Color(0xFFF97316)  // Warm Coral Glow
+        )
         currentRoute == "saved" -> Triple(
             Color(0xFFEC4899), // Rose
             Color(0xFFF97316), // Warm Amber

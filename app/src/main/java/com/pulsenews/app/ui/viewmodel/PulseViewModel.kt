@@ -17,6 +17,7 @@ import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedLayoutMode
+import com.pulsenews.app.domain.model.FlipAnimationStyle
 import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
@@ -75,6 +76,7 @@ data class PulseUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
+    val flipAnimationStyle: FlipAnimationStyle = FlipAnimationStyle.FLIPBOARD,
     val noImageMode: Boolean = false,
     val dataSaverMode: Boolean = false,
     val wifiOnlyOfflineSync: Boolean = true,
@@ -196,6 +198,7 @@ class PulseViewModel(
             themeMode = initialPrefs.themeMode,
             colorPalette = initialPrefs.colorPalette,
             feedLayoutMode = initialPrefs.feedLayoutMode,
+            flipAnimationStyle = initialPrefs.flipAnimationStyle,
             noImageMode = initialPrefs.noImageMode,
             dataSaverMode = initialPrefs.dataSaverMode,
             wifiOnlyOfflineSync = initialPrefs.wifiOnlyOfflineSync,
@@ -408,6 +411,11 @@ class PulseViewModel(
     fun setDynamicBackground(enabled: Boolean) {
         repository.saveDynamicBackground(enabled)
         localState.update { it.copy(dynamicBackground = enabled) }
+    }
+
+    fun setFlipAnimationStyle(style: FlipAnimationStyle) {
+        repository.saveFlipAnimationStyle(style)
+        localState.update { it.copy(flipAnimationStyle = style) }
     }
 
     // --- Live Market & Bullion Watchlist ---

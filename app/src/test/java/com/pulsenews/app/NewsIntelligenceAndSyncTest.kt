@@ -180,4 +180,22 @@ class NewsIntelligenceAndSyncTest {
         assertNotNull(extracted)
         assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", extracted!!.mediaVideoUrl)
     }
+
+    @Test
+    fun flipCardBriefCleansHtmlAndSupportsAllFourAnimationStyles() {
+        assertEquals(4, com.pulsenews.app.domain.model.FlipAnimationStyle.entries.size)
+        val article = sampleArticle(
+            id = 99L,
+            sourceId = 1L,
+            sourceTitle = "The Hindu",
+            title = "ISRO Launches Next-Gen Weather Satellite"
+        ).copy(
+            summary = "<p>India's space agency successfully deployed its next-generation meteorological satellite into geostationary orbit this morning. Forecasters say the payload will significantly boost cyclone tracking across the Bay of Bengal.</p> Read more...",
+            fullContentFetched = false
+        )
+        val brief = com.pulsenews.app.ui.screens.buildFlipCardBrief(article)
+        assertTrue(brief.contains("geostationary orbit"))
+        assertTrue(!brief.contains("<p>"))
+        assertTrue(!brief.contains("Read more"))
+    }
 }
