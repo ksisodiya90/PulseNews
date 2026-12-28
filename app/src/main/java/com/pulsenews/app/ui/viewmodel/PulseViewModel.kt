@@ -222,6 +222,7 @@ class PulseViewModel(
     )
     private var searchJob: Job? = null
     private var marketSearchJob: Job? = null
+    private var articleSearchJob: Job? = null
 
     val uiState: StateFlow<PulseUiState> = combine(
         localState,
@@ -610,6 +611,7 @@ class PulseViewModel(
     }
 
     fun toggleArticleSearch(active: Boolean) {
+        if (!active) articleSearchJob?.cancel()
         localState.update {
             it.copy(
                 isArticleSearchActive = active,
@@ -619,7 +621,15 @@ class PulseViewModel(
     }
 
     fun updateArticleSearchQuery(query: String) {
-        localState.update { it.copy(articleSearchQuery = query) }
+        articleSearchJob?.cancel()
+        if (query.isEmpty()) {
+            localState.update { it.copy(articleSearchQuery = "") }
+            return
+        }
+        articleSearchJob = viewModelScope.launch {
+            delay(120)
+            localState.update { it.copy(articleSearchQuery = query) }
+        }
     }
 
     // --- Feed Refresh & Full-Article Extraction ---

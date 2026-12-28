@@ -79,9 +79,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -613,6 +615,13 @@ private fun FeedHeaderControls(
             .padding(bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        var localSearchQuery by rememberSaveable { mutableStateOf(uiState.articleSearchQuery) }
+        LaunchedEffect(uiState.isArticleSearchActive) {
+            if (!uiState.isArticleSearchActive) {
+                localSearchQuery = ""
+            }
+        }
+
         AnimatedVisibility(
             visible = uiState.isArticleSearchActive,
             enter = expandVertically() + fadeIn(),
@@ -620,13 +629,19 @@ private fun FeedHeaderControls(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = uiState.articleSearchQuery,
-                    onValueChange = onSearchQueryChange,
+                    value = localSearchQuery,
+                    onValueChange = { next ->
+                        localSearchQuery = next
+                        onSearchQueryChange(next)
+                    },
                     placeholder = { Text("Search headlines, full text, topics, or outlets…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
-                        if (uiState.articleSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
+                        if (localSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = {
+                                localSearchQuery = ""
+                                onSearchQueryChange("")
+                            }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                             }
                         }
@@ -635,7 +650,10 @@ private fun FeedHeaderControls(
                     shape = RoundedCornerShape(50),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
-                        onSearch = { onCommitRecentSearch(uiState.articleSearchQuery) }
+                        onSearch = {
+                            onSearchQueryChange(localSearchQuery)
+                            onCommitRecentSearch(localSearchQuery)
+                        }
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -646,8 +664,11 @@ private fun FeedHeaderControls(
                     ) {
                         items(uiState.recentSearches, key = { "rec_$it" }) { recent ->
                             FilterChip(
-                                selected = uiState.articleSearchQuery.equals(recent, true),
-                                onClick = { onSearchQueryChange(recent) },
+                                selected = localSearchQuery.equals(recent, true),
+                                onClick = {
+                                    localSearchQuery = recent
+                                    onSearchQueryChange(recent)
+                                },
                                 label = { Text(recent) },
                                 shape = RoundedCornerShape(50)
                             )

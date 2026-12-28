@@ -45,6 +45,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -119,16 +124,23 @@ fun SearchFeedsBottomSheet(
                 }
             }
 
+            var localQuery by remember { mutableStateOf(uiState.discoveryQuery) }
             OutlinedTextField(
-                value = uiState.discoveryQuery,
-                onValueChange = onQueryChange,
+                value = localQuery,
+                onValueChange = { next ->
+                    localQuery = next
+                    onQueryChange(next)
+                },
                 placeholder = { Text("Try \"Moneycontrol\", \"AI\", \"Cricket\", or \"wired.com\"…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (uiState.isSearchingFeeds) {
                         LoadingIndicator(modifier = Modifier.size(22.dp))
-                    } else if (uiState.discoveryQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                    } else if (localQuery.isNotEmpty()) {
+                        IconButton(onClick = {
+                            localQuery = ""
+                            onQueryChange("")
+                        }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear")
                         }
                     }
@@ -139,7 +151,7 @@ fun SearchFeedsBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (uiState.discoveryQuery.isBlank()) {
+            if (localQuery.isBlank()) {
                 // Quick Starter Packs Strip
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(FeedDiscoveryService.starterPacks, key = { "sheet_pack_${it.id}" }) { pack ->
@@ -429,15 +441,22 @@ fun CustomRssBottomSheet(
                 }
             }
 
+            var localUrl by remember { mutableStateOf(uiState.customUrlInput) }
             OutlinedTextField(
-                value = uiState.customUrlInput,
-                onValueChange = onUrlChange,
+                value = localUrl,
+                onValueChange = { next ->
+                    localUrl = next
+                    onUrlChange(next)
+                },
                 label = { Text("RSS Feed or Website URL") },
                 placeholder = { Text("https://example.com/rss.xml") },
                 leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                 trailingIcon = {
-                    if (uiState.customUrlInput.isNotEmpty()) {
-                        IconButton(onClick = { onUrlChange("") }) {
+                    if (localUrl.isNotEmpty()) {
+                        IconButton(onClick = {
+                            localUrl = ""
+                            onUrlChange("")
+                        }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear URL")
                         }
                     }
@@ -454,7 +473,7 @@ fun CustomRssBottomSheet(
 
             FilledTonalButton(
                 onClick = onValidate,
-                enabled = uiState.customUrlInput.isNotBlank() && !uiState.isValidatingCustomUrl,
+                enabled = localUrl.isNotBlank() && !uiState.isValidatingCustomUrl,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -530,9 +549,15 @@ fun CustomRssBottomSheet(
                                 }
                             }
 
+                            var localTitle by remember(validation.resolvedFeedUrl) {
+                                mutableStateOf(uiState.customTitleInput.ifBlank { parsed.title })
+                            }
                             OutlinedTextField(
-                                value = uiState.customTitleInput,
-                                onValueChange = onTitleChange,
+                                value = localTitle,
+                                onValueChange = { next ->
+                                    localTitle = next
+                                    onTitleChange(next)
+                                },
                                 label = { Text("Display Name") },
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,

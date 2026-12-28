@@ -770,17 +770,24 @@ fun MarketWatchlistSheet(
                 }
             }
 
-            // Search Stocks / Indices / Metals
+            // Search Stocks / Indices / Metals (synchronous local state avoids async IME scrambling)
+            var localQuery by remember { mutableStateOf(searchQuery) }
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
+                value = localQuery,
+                onValueChange = { next ->
+                    localQuery = next
+                    onSearchQueryChange(next)
+                },
                 placeholder = { Text("Search \"TCS\", \"Gold\", \"NASDAQ\", \"NVDA\"…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (isSearching) {
                         LoadingIndicator(modifier = Modifier.size(22.dp))
-                    } else if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+                    } else if (localQuery.isNotEmpty()) {
+                        IconButton(onClick = {
+                            localQuery = ""
+                            onSearchQueryChange("")
+                        }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear")
                         }
                     }
@@ -792,7 +799,7 @@ fun MarketWatchlistSheet(
             )
 
             // Type filter chips when not actively searching
-            if (searchQuery.isBlank()) {
+            if (localQuery.isBlank()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item(key = "filter_all") {
                         FilterChip(
