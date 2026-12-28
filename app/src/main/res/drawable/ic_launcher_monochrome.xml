@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Dedicated Android 13+ Material You monochrome silhouette for Folio -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M35,38 A6,6 0 0,1 47,38 L47,70 A6,6 0 0,1 35,70 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M41,32 L69,32 A6,6 0 0,1 69,44 L41,44 A6,6 0 0,1 41,32 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M35,49 L61.25,49 A5.75,5.75 0 0,1 61.25,60.5 L35,60.5 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M61.25,64.5 A5.75,5.75 0 1,0 61.25,76 A5.75,5.75 0 1,0 61.25,64.5 Z" />
+</vector>

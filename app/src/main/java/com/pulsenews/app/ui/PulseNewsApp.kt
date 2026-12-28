@@ -149,7 +149,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         if (uri != null) {
             scope.launch {
                 val json = viewModel.generateSyncSnapshotExport()
-                writeTextToUri(uri, json, "Exported PulseNews Sync Snapshot (.json)")
+                writeTextToUri(uri, json, "Exported Folio Sync Snapshot (.json)")
             }
         }
     }
@@ -334,7 +334,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onSelectReadingList = viewModel::selectReadingListFilter,
                             onSaveToReadingList = viewModel::saveArticleToReadingList,
                             onCreateReadingList = viewModel::createCustomReadingList,
-                            onExportSyncSnapshot = { exportSyncLauncher.launch("PulseNews-Sync.json") },
+                            onExportSyncSnapshot = { exportSyncLauncher.launch("Folio-Sync.json") },
                             onArticleClick = ::openArticleWithContainerTransform,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onExploreFeed = { navigateTopLevel(ROUTE_TODAY) }
@@ -366,9 +366,9 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onFontScaleChange = viewModel::setReaderFontScale,
                             onUseSerifChange = viewModel::setReaderUseSerif,
                             onOpenCityPicker = { showCityPickerSheet = true },
-                            onExportSyncSnapshot = { exportSyncLauncher.launch("PulseNews-Sync.json") },
+                            onExportSyncSnapshot = { exportSyncLauncher.launch("Folio-Sync.json") },
                             onImportSyncSnapshot = { importSyncLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            onExportOpml = { exportOpmlLauncher.launch("PulseNews-Feeds.opml") },
+                            onExportOpml = { exportOpmlLauncher.launch("Folio-Feeds.opml") },
                             onImportOpml = { importOpmlLauncher.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) },
                             onMarkAllRead = viewModel::markAllRead,
                             onClearCache = viewModel::clearCachedArticles

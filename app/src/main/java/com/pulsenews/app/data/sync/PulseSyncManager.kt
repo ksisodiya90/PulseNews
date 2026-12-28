@@ -42,7 +42,7 @@ object PulseSyncManager {
             appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
             appendLine("""<opml version="2.0">""")
             appendLine("  <head>")
-            appendLine("    <title>PulseNews Subscriptions</title>")
+            appendLine("    <title>Folio Subscriptions</title>")
             appendLine("  </head>")
             appendLine("  <body>")
             grouped.forEach { (category, list) ->

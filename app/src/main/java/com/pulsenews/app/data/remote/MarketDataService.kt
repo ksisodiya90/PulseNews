@@ -439,7 +439,7 @@ class MarketDataService(
         return runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "PulseNews/8.0 (Android)")
+                .header("User-Agent", "Folio/8.1 (Android)")
                 .header("Accept", "application/json")
                 .build()
             client.newCall(req).execute().use { response ->
@@ -457,7 +457,7 @@ class MarketDataService(
         return runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "PulseNews/8.0 (Android)")
+                .header("User-Agent", "Folio/8.1 (Android)")
                 .header("Accept", "application/json")
                 .build()
             client.newCall(req).execute().use { response ->

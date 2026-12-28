@@ -998,7 +998,7 @@ class PulseViewModel(
         viewModelScope.launch {
             val result = runCatching { repository.importSyncSnapshot(json) }.getOrNull()
             if (result == null) {
-                showMessage("Could not read PulseNews sync snapshot")
+                showMessage("Could not read Folio sync snapshot")
             } else {
                 val refreshedPrefs = repository.loadPreferences()
                 val refreshedWatchlist = repository.loadMarketWatchlist()

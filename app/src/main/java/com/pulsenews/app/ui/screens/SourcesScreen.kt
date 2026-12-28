@@ -278,7 +278,7 @@ fun SourcesScreen(
             title = { Text("Remove RSS source?") },
             text = {
                 Text(
-                    "\"${target.title}\" and its cached headlines will be removed from PulseNews. You can subscribe again anytime."
+                    "\"${target.title}\" and its cached headlines will be removed from Folio. You can subscribe again anytime."
                 )
             },
             confirmButton = {

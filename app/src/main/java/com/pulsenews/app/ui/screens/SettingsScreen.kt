@@ -84,7 +84,11 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.painterResource
 import com.pulsenews.app.BuildConfig
+import com.pulsenews.app.R
 import com.pulsenews.app.domain.model.AppColorPalette
 import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.ThemeMode
@@ -691,22 +695,30 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            ColorfulIconBadge(
-                                icon = Icons.Rounded.Shield,
-                                startColor = Color(0xFF059669),
-                                endColor = Color(0xFF14B8A6),
-                                size = 42.dp,
-                                shape = MaterialShapes.SoftBurst.toShape()
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White,
+                                border = BorderStroke(1.dp, healthColors.healthy.copy(alpha = 0.25f)),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                    contentDescription = "Folio logo",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scale(1.45f)
+                                )
+                            }
                             Column {
                                 Text(
-                                    text = "Security & Privacy Shield",
+                                    text = "Folio · Privacy Shield",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = healthColors.onHealthyContainer
                                 )
                                 Text(
-                                    text = "PulseNews v${BuildConfig.VERSION_NAME} · 100% on-device",
+                                    text = "Folio v${BuildConfig.VERSION_NAME} · 100% on-device",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = healthColors.onHealthyContainer.copy(alpha = 0.85f)
                                 )

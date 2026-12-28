@@ -4,30 +4,35 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Expressive editorial newspaper + RSS pulse waves -->
+    <!-- Folio Pixel-style geometric mark (centered optically within 66dp safe zone) -->
+
+    <!-- Vertical Editorial Spine (Google Blue) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,30 L74,30 C77.31,30 80,32.69 80,36 L80,72 C80,75.31 77.31,78 74,78 L34,78 C30.69,78 28,75.31 28,72 L28,36 C28,32.69 30.69,30 34,30 Z" />
+        android:fillColor="#1A73E8"
+        android:pathData="M35,38 A6,6 0 0,1 47,38 L47,70 A6,6 0 0,1 35,70 Z" />
+
+    <!-- Top Folded Folio Bar (Bright Google Sky Blue) -->
     <path
-        android:fillColor="#1A56DB"
-        android:pathData="M36,40 L72,40 L72,46 L36,46 Z" />
+        android:fillColor="#4285F4"
+        android:pathData="M41,32 L69,32 A6,6 0 0,1 69,44 L41,44 A6,6 0 0,1 41,32 Z" />
+
+    <!-- Top-Left Fold Intersection (Deep Cobalt) -->
     <path
-        android:fillColor="#93C5FD"
-        android:pathData="M36,51 L54,51 L54,68 L36,68 Z" />
-    <!-- RSS signal dot & arcs on right -->
+        android:fillColor="#174EA6"
+        android:pathData="M41,32 L47,32 L47,44 L35,44 L35,38 A6,6 0 0,1 41,32 Z" />
+
+    <!-- Middle Folio Ribbon (Google Teal) -->
     <path
-        android:fillColor="#F97316"
-        android:pathData="M60,65 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+        android:fillColor="#12B5CB"
+        android:pathData="M35,49 L61.25,49 A5.75,5.75 0 0,1 61.25,60.5 L35,60.5 Z" />
+
+    <!-- Middle-Left Spine Intersection (Deep Teal) -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#F97316"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M59,56 A9,9 0 0,1 68,65" />
+        android:fillColor="#0D9488"
+        android:pathData="M35,49 L47,49 L47,60.5 L35,60.5 Z" />
+
+    <!-- Bottom-Right Editorial Accent Dot (Warm Google Orange) -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#1A56DB"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M59,50 A15,15 0 0,1 74,65" />
+        android:fillColor="#FA7B17"
+        android:pathData="M61.25,64.5 A5.75,5.75 0 1,0 61.25,76 A5.75,5.75 0 1,0 61.25,64.5 Z" />
 </vector>

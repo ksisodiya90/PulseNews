@@ -599,7 +599,7 @@ fun DailyDigestAndArchiveSheet(
                     Button(
                         onClick = {
                             val script = buildList {
-                                add("Here is your PulseNews daily briefing with ${quickDigest.size} top stories.")
+                                add("Here is your Folio daily briefing with ${quickDigest.size} top stories.")
                                 quickDigest.forEachIndexed { idx, item ->
                                     add("Story ${idx + 1}, from ${item.article.sourceTitle}. ${item.article.title}. ${item.conciseSummary}")
                                 }
