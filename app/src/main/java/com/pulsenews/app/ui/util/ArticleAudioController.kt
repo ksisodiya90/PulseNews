@@ -477,6 +477,20 @@ class ArticleAudioController(context: Context) {
         setSpeed(speeds[nextIdx])
     }
 
+    fun pronounceWord(word: String) {
+        val clean = word.trim()
+        if (clean.isBlank()) return
+        requestAudioFocus()
+        ensureEngine {
+            applySelectedVoiceAndTuning()
+            val engine = tts ?: return@ensureEngine
+            engine.setSpeechRate(0.90f)
+            engine.speak(clean, TextToSpeech.QUEUE_FLUSH, Bundle(), "dict_word_${System.currentTimeMillis()}")
+            // Restore user's configured narration speed right after queuing
+            engine.setSpeechRate(speechRate)
+        }
+    }
+
     fun stop() {
         isPlaying = false
         isActive = false

@@ -605,6 +605,7 @@ fun PulseNewsApp(
                         onToggleBookmark = viewModel::toggleBookmark,
                         onSaveToReadingList = viewModel::saveArticleToReadingList,
                         onSaveHighlight = viewModel::saveHighlight,
+                        onLookupWord = viewModel::lookupDictionaryWord,
                         onFontScaleChange = viewModel::setReaderFontScale,
                         onAppFontFamilyChange = viewModel::setAppFontFamily
                     )

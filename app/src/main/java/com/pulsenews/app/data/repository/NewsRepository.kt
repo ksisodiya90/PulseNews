@@ -73,7 +73,8 @@ class NewsRepository(
     private val networkService: RssNetworkService,
     private val discoveryService: FeedDiscoveryService,
     private val articleExtractor: ArticleExtractor,
-    private val marketDataService: MarketDataService = MarketDataService()
+    private val marketDataService: MarketDataService = MarketDataService(),
+    private val dictionaryService: com.pulsenews.app.data.remote.DictionaryService = com.pulsenews.app.data.remote.DictionaryService()
 ) {
     private val prefs = appContext.getSharedPreferences("pulsenews_prefs", Context.MODE_PRIVATE)
 
@@ -83,6 +84,10 @@ class NewsRepository(
     val offlineReadyCountFlow: Flow<Int> = articleDao.observeOfflineReadyCount()
 
     fun observeArticle(articleId: Long): Flow<ArticleEntity?> = articleDao.observeArticleById(articleId)
+
+    suspend fun lookupDictionaryWord(word: String): com.pulsenews.app.data.remote.DictionaryLookupResult {
+        return dictionaryService.lookupWord(word)
+    }
 
     // --- Persisted Preferences ---
 

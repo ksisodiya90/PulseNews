@@ -917,6 +917,10 @@ class PulseViewModel(
         showMessage("App font changed to ${fontFamily.label}")
     }
 
+    suspend fun lookupDictionaryWord(word: String): com.pulsenews.app.data.remote.DictionaryLookupResult {
+        return repository.lookupDictionaryWord(word)
+    }
+
     fun setReaderFontScale(scale: Float) {
         val clamped = scale.coerceIn(0.85f, 1.45f)
         repository.saveReaderTypography(clamped, localState.value.readerUseSerif)

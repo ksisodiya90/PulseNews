@@ -263,4 +263,72 @@ class NewsIntelligenceAndSyncTest {
         assertEquals(6, fonts.map { it.label }.distinct().size)
         assertTrue(fonts.all { it.tagline.isNotBlank() })
     }
+
+    @Test
+    fun wordLookupHelperExtractsCleanWordAndStemsInflections() {
+        val sentence = "Economists praised the unprecedented policy’s rapid acceleration!"
+        val tappedIdx = sentence.indexOf("unprecedented") + 4
+        assertEquals("unprecedented", com.pulsenews.app.data.remote.WordLookupHelper.extractWordAtOffset(sentence, tappedIdx))
+
+        val possessiveIdx = sentence.indexOf("policy") + 2
+        assertEquals("policy", com.pulsenews.app.data.remote.WordLookupHelper.extractWordAtOffset(sentence, possessiveIdx))
+
+        val stems = com.pulsenews.app.data.remote.WordLookupHelper.candidateLookupForms("economies")
+        assertTrue("economy" in stems)
+
+        val verbStems = com.pulsenews.app.data.remote.WordLookupHelper.candidateLookupForms("accelerated")
+        assertTrue("accelerate" in verbStems)
+    }
+
+    @Test
+    fun dictionaryServiceParsesFreeDictionaryAndWiktionaryResponses() {
+        val service = com.pulsenews.app.data.remote.DictionaryService()
+        val freeDictJson = """
+            [
+              {
+                "word": "ephemeral",
+                "phonetic": "/ɪˈfɛm.ə.ɹəl/",
+                "meanings": [
+                  {
+                    "partOfSpeech": "adjective",
+                    "synonyms": ["transient", "fleeting"],
+                    "definitions": [
+                      {
+                        "definition": "Lasting for a very short time.",
+                        "example": "Fashions are ephemeral."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val entry = service.parseFreeDictionaryJson(freeDictJson, "ephemeral")
+        assertNotNull(entry)
+        assertEquals("ephemeral", entry!!.word)
+        assertEquals("/ɪˈfɛm.ə.ɹəl/", entry.phonetic)
+        assertEquals("Adjective", entry.meanings.first().partOfSpeech)
+        assertEquals("Lasting for a very short time.", entry.meanings.first().definitions.first().definition)
+        assertTrue("transient" in entry.synonyms)
+
+        val wiktJson = """
+            {
+              "en": [
+                {
+                  "partOfSpeech": "Noun",
+                  "definitions": [
+                    {
+                      "definition": "<p>A <b>printed</b> sheet folded to form leaves of a book.</p>",
+                      "examples": ["<p>An early <i>folio</i> edition.</p>"]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val wiktEntry = service.parseWiktionaryJson(wiktJson, "folio")
+        assertNotNull(wiktEntry)
+        assertEquals("Wiktionary", wiktEntry!!.sourceLabel)
+        assertEquals("A printed sheet folded to form leaves of a book.", wiktEntry.meanings.first().definitions.first().definition)
+    }
 }
