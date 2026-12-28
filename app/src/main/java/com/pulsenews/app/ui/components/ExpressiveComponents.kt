@@ -63,15 +63,6 @@ import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.util.rememberAdaptiveImageModel
 import kotlin.math.abs
 
-private val AvatarGradientPairs = listOf(
-    Color(0xFF3B82F6) to Color(0xFF6366F1),
-    Color(0xFFF97316) to Color(0xFFEC4899),
-    Color(0xFF10B981) to Color(0xFF06B6D4),
-    Color(0xFF8B5CF6) to Color(0xFFD946EF),
-    Color(0xFFF59E0B) to Color(0xFFEF4444),
-    Color(0xFF0EA5E9) to Color(0xFF14B8A6)
-)
-
 @Composable
 fun ExpressiveSourceAvatar(
     title: String,
@@ -80,13 +71,18 @@ fun ExpressiveSourceAvatar(
     shapeSeed: Int = title.hashCode(),
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val decorativeShape: Shape = when (abs(shapeSeed) % 4) {
         0 -> MaterialShapes.Cookie9Sided.toShape()
         1 -> MaterialShapes.Clover4Leaf.toShape()
         2 -> MaterialShapes.SoftBurst.toShape()
         else -> MaterialShapes.Sunny.toShape()
     }
-    val (gradStart, _) = AvatarGradientPairs[abs(shapeSeed) % AvatarGradientPairs.size]
+    val (containerColor, contentColor) = when (abs(shapeSeed) % 3) {
+        0 -> cs.primaryContainer to cs.onPrimaryContainer
+        1 -> cs.secondaryContainer to cs.onSecondaryContainer
+        else -> cs.tertiaryContainer to cs.onTertiaryContainer
+    }
     val initials = title.trim()
         .split(Regex("\\s+"))
         .take(2)
@@ -98,14 +94,14 @@ fun ExpressiveSourceAvatar(
         modifier = modifier
             .size(size)
             .clip(decorativeShape)
-            .background(gradStart.copy(alpha = 0.16f)),
+            .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = initials,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = gradStart
+            color = contentColor
         )
         if (!iconUrl.isNullOrBlank()) {
             Box(

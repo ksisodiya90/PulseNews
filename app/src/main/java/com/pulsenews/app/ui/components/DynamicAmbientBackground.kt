@@ -66,57 +66,10 @@ fun DynamicAmbientBackground(
         return
     }
 
-    // Choose calm, mood-matched aurora tint pairs (ultra-dull chalky matte wash for iPhone 15 pastels!)
-    val (targetOrb1, targetOrb2, targetOrb3) = if (isMattePastel) {
-        Triple(
-            cs.primary,
-            cs.secondary,
-            cs.tertiary
-        )
-    } else {
-        when {
-            currentRoute == "flip" -> Triple(
-                Color(0xFF4F46E5), // Editorial Indigo
-                Color(0xFF0EA5E9), // Luminous Sky
-                Color(0xFFF97316)  // Warm Coral Glow
-            )
-            currentRoute == "saved" -> Triple(
-                Color(0xFFEC4899), // Rose
-                Color(0xFFF97316), // Warm Amber
-                cs.primary
-            )
-            currentRoute == "settings" -> Triple(
-                Color(0xFF0F766E), // Sage Emerald
-                Color(0xFF4338CA), // Indigo
-                cs.tertiary
-            )
-            currentRoute == "sources" -> Triple(
-                Color(0xFF0E7490), // Cyan Teal
-                Color(0xFF2563EB), // Cobalt
-                cs.secondary
-            )
-            selectedScope == NewsScope.INDIA -> Triple(
-                Color(0xFFD97706), // Saffron Gold
-                Color(0xFFEA580C), // Warm Terracotta
-                Color(0xFF0F766E)  // Emerald accent
-            )
-            selectedScope == NewsScope.INTERNATIONAL -> Triple(
-                Color(0xFF0284C7), // Ocean Sky
-                Color(0xFF4338CA), // Deep Cobalt
-                Color(0xFF0D9488)  // Lagoon Teal
-            )
-            selectedScope == NewsScope.LOCAL -> Triple(
-                Color(0xFFD9532F), // Local Coral
-                Color(0xFFF59E0B), // Marigold
-                Color(0xFFDB2777)  // Berry
-            )
-            else -> Triple(
-                cs.primary,
-                cs.tertiary,
-                cs.secondary
-            )
-        }
-    }
+    // Always keep ambient aurora strictly unified with the active theme palette across every screen
+    val targetOrb1 = cs.primary
+    val targetOrb2 = cs.secondary
+    val targetOrb3 = cs.tertiary
 
     val orb1 by animateColorAsState(targetOrb1, animationSpec = tween(950), label = "orb1Color")
     val orb2 by animateColorAsState(targetOrb2, animationSpec = tween(950), label = "orb2Color")

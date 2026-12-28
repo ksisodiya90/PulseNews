@@ -213,7 +213,7 @@ fun PulseNewsApp(
     }
 
     val issueCount = uiState.errorCount + uiState.degradedCount
-    val destinations = remember(issueCount) {
+    val destinations = remember {
         listOf(
             FloatingNavDestination(
                 route = ROUTE_TODAY,
@@ -232,21 +232,13 @@ fun PulseNewsApp(
                 label = "Saved",
                 selectedIcon = Icons.Rounded.Bookmarks,
                 unselectedIcon = Icons.Outlined.Bookmarks
-            ),
-            FloatingNavDestination(
-                route = ROUTE_SETTINGS,
-                label = "Settings",
-                selectedIcon = Icons.Rounded.Settings,
-                unselectedIcon = Icons.Outlined.Settings,
-                badgeCount = issueCount
             )
         )
     }
 
     val isTopLevel = currentRoute == ROUTE_TODAY ||
         currentRoute == ROUTE_FLIP ||
-        currentRoute == ROUTE_SAVED ||
-        currentRoute == ROUTE_SETTINGS
+        currentRoute == ROUTE_SAVED
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -372,7 +364,9 @@ fun PulseNewsApp(
                             onSearchQueryChange = viewModel::updateArticleSearchQuery,
                             onArticleClick = ::openArticleWithContainerTransform,
                             onBookmarkClick = viewModel::toggleBookmark,
-                            onNavigateToSources = { navController.navigate(ROUTE_SOURCES) }
+                            onNavigateToSources = { navController.navigate(ROUTE_SOURCES) },
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                            settingsBadgeCount = issueCount
                         )
                     }
 
@@ -389,7 +383,9 @@ fun PulseNewsApp(
                             onOpenCityPicker = { showCityPickerSheet = true },
                             onRefresh = viewModel::refreshAllFeeds,
                             onArticleClick = ::openArticleWithContainerTransform,
-                            onBookmarkClick = viewModel::toggleBookmark
+                            onBookmarkClick = viewModel::toggleBookmark,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                            settingsBadgeCount = issueCount
                         )
                     }
 
@@ -413,7 +409,9 @@ fun PulseNewsApp(
                             onExportSyncSnapshot = { exportSyncLauncher.launch("Folio-Sync.json") },
                             onArticleClick = ::openArticleWithContainerTransform,
                             onToggleBookmark = viewModel::toggleBookmark,
-                            onExploreFeed = { navigateTopLevel(ROUTE_TODAY) }
+                            onExploreFeed = { navigateTopLevel(ROUTE_TODAY) },
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                            settingsBadgeCount = issueCount
                         )
                     }
 
@@ -422,10 +420,12 @@ fun PulseNewsApp(
                             uiState = uiState,
                             activeVoiceLabel = audioController.selectedVoiceLabel,
                             chromeController = chromeController,
+                            onBack = { navController.popBackStack() },
                             onOpenSources = { navController.navigate(ROUTE_SOURCES) },
                             onCheckAllHealth = viewModel::checkAllSourcesHealth,
                             onThemeModeSelected = viewModel::setThemeMode,
                             onPaletteSelected = viewModel::setColorPalette,
+                            onFontFamilySelected = viewModel::setAppFontFamily,
                             onLayoutSelected = viewModel::setFeedLayoutMode,
                             onFlipStyleSelected = viewModel::setFlipAnimationStyle,
                             onColorfulCardsChange = viewModel::setColorfulCards,
@@ -444,7 +444,6 @@ fun PulseNewsApp(
                             onHighRefreshRateChange = viewModel::setHighRefreshRate,
                             onAutoExtractChange = viewModel::setAutoExtractEnabled,
                             onFontScaleChange = viewModel::setReaderFontScale,
-                            onUseSerifChange = viewModel::setReaderUseSerif,
                             onOpenCityPicker = { showCityPickerSheet = true },
                             onExportSyncSnapshot = { exportSyncLauncher.launch("Folio-Sync.json") },
                             onImportSyncSnapshot = { importSyncLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -598,7 +597,7 @@ fun PulseNewsApp(
                         noImageMode = uiState.noImageMode,
                         dataSaverMode = uiState.dataSaverMode,
                         fontScale = uiState.readerFontScale,
-                        useSerif = uiState.readerUseSerif,
+                        appFontFamily = uiState.appFontFamily,
                         availableReadingLists = uiState.availableReadingLists,
                         audioController = audioController,
                         onRequestExtractFull = viewModel::ensureFullArticleExtracted,
@@ -607,7 +606,7 @@ fun PulseNewsApp(
                         onSaveToReadingList = viewModel::saveArticleToReadingList,
                         onSaveHighlight = viewModel::saveHighlight,
                         onFontScaleChange = viewModel::setReaderFontScale,
-                        onUseSerifChange = viewModel::setReaderUseSerif
+                        onAppFontFamilyChange = viewModel::setAppFontFamily
                     )
                 }
             }

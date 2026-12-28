@@ -21,13 +21,19 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.annotation.FontRes
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.pulsenews.app.R
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.domain.model.ThemeMode
 
 data class PalettePreviewColors(
@@ -656,99 +662,141 @@ private val DarkHealthColors = SemanticHealthColors(
 
 val LocalHealthColors = staticCompositionLocalOf { LightHealthColors }
 
-private val PulseTypography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Black,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.6).sp
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 31.sp,
-        lineHeight = 37.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 25.sp,
-        lineHeight = 31.sp,
-        letterSpacing = (-0.3).sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 27.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.1).sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 25.sp,
-        letterSpacing = 0.15.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.2.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.25.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.4.sp
-    )
+@OptIn(ExperimentalTextApi::class)
+private fun variableFontFamily(@FontRes resId: Int, maxWeight: Int = 800): FontFamily = FontFamily(
+    Font(resId = resId, weight = FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(resId = resId, weight = FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(resId = resId, weight = FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(resId = resId, weight = FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(resId = resId, weight = FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(maxWeight))),
+    Font(resId = resId, weight = FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(maxWeight)))
 )
+
+private val PlusJakartaFamily by lazy { variableFontFamily(R.font.font_plus_jakarta, maxWeight = 800) }
+private val NewsreaderFamily by lazy { variableFontFamily(R.font.font_newsreader, maxWeight = 800) }
+private val LoraFamily by lazy { variableFontFamily(R.font.font_lora, maxWeight = 700) }
+private val SpaceGroteskFamily by lazy { variableFontFamily(R.font.font_space_grotesk, maxWeight = 700) }
+private val JetBrainsMonoFamily by lazy { variableFontFamily(R.font.font_jetbrains_mono, maxWeight = 800) }
+
+fun resolveAppFontFamily(appFontFamily: AppFontFamily): FontFamily = when (appFontFamily) {
+    AppFontFamily.SYSTEM -> FontFamily.Default
+    AppFontFamily.PLUS_JAKARTA -> PlusJakartaFamily
+    AppFontFamily.NEWSREADER -> NewsreaderFamily
+    AppFontFamily.LORA -> LoraFamily
+    AppFontFamily.SPACE_GROTESK -> SpaceGroteskFamily
+    AppFontFamily.JETBRAINS_MONO -> JetBrainsMonoFamily
+}
+
+private fun buildPulseTypography(fontFamily: FontFamily, isMono: Boolean = false): Typography {
+    val scale = if (isMono) 0.93f else 1.0f
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Black,
+            fontSize = (44f * scale).sp,
+            lineHeight = (50f * scale).sp,
+            letterSpacing = (-0.6).sp
+        ),
+        displayMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Black,
+            fontSize = (38f * scale).sp,
+            lineHeight = (44f * scale).sp,
+            letterSpacing = (-0.5).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Black,
+            fontSize = (34f * scale).sp,
+            lineHeight = (40f * scale).sp,
+            letterSpacing = (-0.5).sp
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (30f * scale).sp,
+            lineHeight = (36f * scale).sp,
+            letterSpacing = (-0.4).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (24f * scale).sp,
+            lineHeight = (30f * scale).sp,
+            letterSpacing = (-0.25).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (20f * scale).sp,
+            lineHeight = (26f * scale).sp,
+            letterSpacing = (-0.15).sp
+        ),
+        titleLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (19f * scale).sp,
+            lineHeight = (25f * scale).sp,
+            letterSpacing = (-0.1).sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (16f * scale).sp,
+            lineHeight = (22f * scale).sp,
+            letterSpacing = 0.sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (14f * scale).sp,
+            lineHeight = (19f * scale).sp,
+            letterSpacing = 0.05.sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (16f * scale).sp,
+            lineHeight = (25f * scale).sp,
+            letterSpacing = 0.1.sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (14f * scale).sp,
+            lineHeight = (20f * scale).sp,
+            letterSpacing = 0.15.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (12f * scale).sp,
+            lineHeight = (16f * scale).sp,
+            letterSpacing = 0.2.sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (14f * scale).sp,
+            lineHeight = (20f * scale).sp,
+            letterSpacing = 0.05.sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (12f * scale).sp,
+            lineHeight = (16f * scale).sp,
+            letterSpacing = 0.2.sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (11f * scale).sp,
+            lineHeight = (14f * scale).sp,
+            letterSpacing = 0.3.sp
+        )
+    )
+}
 
 private val PulseShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -764,6 +812,7 @@ val LocalIsMattePastel = staticCompositionLocalOf { false }
 fun PulseNewsTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
+    appFontFamily: AppFontFamily = AppFontFamily.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -797,6 +846,12 @@ fun PulseNewsTheme(
 
     val colorScheme = if (useAmoled) baseScheme.toAmoledBlack() else baseScheme
     val healthColors = if (useDark) DarkHealthColors else LightHealthColors
+    val typography = androidx.compose.runtime.remember(appFontFamily) {
+        buildPulseTypography(
+            fontFamily = resolveAppFontFamily(appFontFamily),
+            isMono = appFontFamily == AppFontFamily.JETBRAINS_MONO
+        )
+    }
 
     // Keep system status/nav bar icon contrast aligned with chosen Light/Dark/AMOLED mode
     val view = LocalView.current
@@ -819,7 +874,7 @@ fun PulseNewsTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
             shapes = PulseShapes,
-            typography = PulseTypography,
+            typography = typography,
             content = content
         )
     }

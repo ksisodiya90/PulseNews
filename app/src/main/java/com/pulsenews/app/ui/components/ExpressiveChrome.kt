@@ -165,21 +165,11 @@ fun ExpressiveFloatingHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (leadingIcon != null) {
-                    val softContainer = if (leadingGradient != null) {
-                        leadingGradient.first.copy(alpha = 0.16f)
-                    } else {
-                        leadingContainerColor
-                    }
-                    val softContent = if (leadingGradient != null) {
-                        leadingGradient.first
-                    } else {
-                        leadingContentColor
-                    }
                     PlayfulSpinningEmblem(
                         icon = leadingIcon,
                         shape = leadingShape,
-                        containerColor = softContainer,
-                        contentColor = softContent,
+                        containerColor = leadingContainerColor,
+                        contentColor = leadingContentColor,
                         triggerKey = title,
                         size = 42.dp,
                         iconSize = 21.dp,
@@ -410,10 +400,11 @@ fun HeaderPillIconButton(
     highlighted: Boolean = false,
     tint: Color? = null,
     isSpinning: Boolean = false,
+    badgeCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val bg = if (highlighted) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.82f)
     val fg = tint ?: if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
     else MaterialTheme.colorScheme.onSurface
 
@@ -440,16 +431,40 @@ fun HeaderPillIconButton(
         modifier = modifier.size(38.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = fg,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer {
-                        if (isSpinning) rotationZ = spinAngle
+            if (badgeCount > 0) {
+                BadgedBox(
+                    badge = {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Text(if (badgeCount > 9) "9+" else badgeCount.toString())
+                        }
                     }
-            )
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = contentDescription,
+                        tint = fg,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                if (isSpinning) rotationZ = spinAngle
+                            }
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = fg,
+                    modifier = Modifier
+                        .size(19.dp)
+                        .graphicsLayer {
+                            if (isSpinning) rotationZ = spinAngle
+                        }
+                )
+            }
         }
     }
 }

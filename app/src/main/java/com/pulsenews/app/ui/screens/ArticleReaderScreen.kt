@@ -103,11 +103,13 @@ import coil3.compose.AsyncImage
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.data.remote.UrlSecurity
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
+import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.ui.components.AudioMiniPlayerBar
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.theme.bouncyClickable
+import com.pulsenews.app.ui.theme.resolveAppFontFamily
 import com.pulsenews.app.ui.util.ArticleAudioController
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.util.rememberAdaptiveImageModel
@@ -120,7 +122,7 @@ fun ArticleReaderScreen(
     noImageMode: Boolean,
     dataSaverMode: Boolean,
     fontScale: Float,
-    useSerif: Boolean,
+    appFontFamily: AppFontFamily,
     availableReadingLists: List<String>,
     audioController: ArticleAudioController,
     onRequestExtractFull: (articleId: Long, force: Boolean) -> Unit,
@@ -129,7 +131,7 @@ fun ArticleReaderScreen(
     onSaveToReadingList: (articleId: Long, listName: String) -> Unit,
     onSaveHighlight: (article: ArticleEntity, quoteText: String) -> Unit,
     onFontScaleChange: (Float) -> Unit,
-    onUseSerifChange: (Boolean) -> Unit,
+    onAppFontFamilyChange: (AppFontFamily) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -191,7 +193,6 @@ fun ArticleReaderScreen(
                 ContainedLoadingIndicator()
             }
         } else {
-            val bodyFamily = if (useSerif) FontFamily.Serif else FontFamily.SansSerif
             val bodyFontSize = (17f * fontScale).sp
             val bodyLineHeight = (28.5f * fontScale).sp
             val cardPalette = PlayfulPalette.cardGradientFor(article.id, article.sourceCategory)
@@ -298,11 +299,10 @@ fun ArticleReaderScreen(
                     }
                 }
 
-                // Editorial Headline
+                // Editorial Headline (inherits unified global app font)
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = bodyFamily,
                         fontWeight = FontWeight.ExtraBold
                     ),
                     color = MaterialTheme.colorScheme.onSurface
@@ -476,7 +476,6 @@ fun ArticleReaderScreen(
                                             Text(
                                                 text = bullet,
                                                 style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontFamily = bodyFamily,
                                                     lineHeight = 19.sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -513,7 +512,6 @@ fun ArticleReaderScreen(
                             Text(
                                 text = block.removePrefix("## ").trim(),
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontFamily = bodyFamily,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -557,7 +555,6 @@ fun ArticleReaderScreen(
                                     Text(
                                         text = cleanQuote,
                                         style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontFamily = bodyFamily,
                                             fontStyle = FontStyle.Italic,
                                             fontSize = bodyFontSize,
                                             lineHeight = bodyLineHeight
@@ -571,7 +568,6 @@ fun ArticleReaderScreen(
                             Text(
                                 text = block,
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontFamily = bodyFamily,
                                     fontSize = bodyFontSize,
                                     lineHeight = bodyLineHeight
                                 ),
@@ -947,25 +943,33 @@ fun ArticleReaderScreen(
                         steps = 5
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TonalToggleButton(
-                        checked = !useSerif,
-                        onCheckedChange = { onUseSerifChange(false) },
-                        shapes = ToggleButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Sans Serif", fontFamily = FontFamily.SansSerif)
-                    }
-                    TonalToggleButton(
-                        checked = useSerif,
-                        onCheckedChange = { onUseSerifChange(true) },
-                        shapes = ToggleButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Editorial Serif", fontFamily = FontFamily.Serif)
+                Text(
+                    text = "App Font (Applies Everywhere)",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppFontFamily.entries.chunked(2).forEach { rowFonts ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowFonts.forEach { fontOption ->
+                                val selected = appFontFamily == fontOption
+                                TonalToggleButton(
+                                    checked = selected,
+                                    onCheckedChange = { onAppFontFamilyChange(fontOption) },
+                                    shapes = ToggleButtonDefaults.shapes(),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = fontOption.label,
+                                        fontFamily = resolveAppFontFamily(fontOption),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1092,7 +1096,6 @@ fun ArticleReaderScreen(
                         Text(
                             text = "“$excerpt”",
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = FontFamily.Serif,
                                 fontStyle = FontStyle.Italic
                             )
                         )

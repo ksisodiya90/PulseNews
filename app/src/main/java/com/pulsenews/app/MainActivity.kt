@@ -47,7 +47,8 @@ class MainActivity : ComponentActivity() {
 
             PulseNewsTheme(
                 themeMode = uiState.themeMode,
-                colorPalette = uiState.colorPalette
+                colorPalette = uiState.colorPalette,
+                appFontFamily = uiState.appFontFamily
             ) {
                 PulseNewsApp(
                     viewModel = vm,

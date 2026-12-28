@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
@@ -68,7 +69,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,15 +92,16 @@ import androidx.compose.ui.res.painterResource
 import com.pulsenews.app.BuildConfig
 import com.pulsenews.app.R
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.domain.model.FeedLayoutMode
 import com.pulsenews.app.domain.model.FlipAnimationStyle
 import com.pulsenews.app.domain.model.ThemeMode
 import com.pulsenews.app.ui.components.ExpressiveFloatingHeader
 import com.pulsenews.app.ui.components.ScrollChromeController
-import com.pulsenews.app.ui.theme.ColorfulIconBadge
 import com.pulsenews.app.ui.theme.LocalHealthColors
 import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.theme.palettePreview
+import com.pulsenews.app.ui.theme.resolveAppFontFamily
 import com.pulsenews.app.ui.viewmodel.PulseUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,10 +110,12 @@ fun SettingsScreen(
     uiState: PulseUiState,
     activeVoiceLabel: String,
     chromeController: ScrollChromeController,
+    onBack: () -> Unit,
     onOpenSources: () -> Unit,
     onCheckAllHealth: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onPaletteSelected: (AppColorPalette) -> Unit,
+    onFontFamilySelected: (AppFontFamily) -> Unit,
     onLayoutSelected: (FeedLayoutMode) -> Unit,
     onFlipStyleSelected: (FlipAnimationStyle) -> Unit,
     onColorfulCardsChange: (Boolean) -> Unit,
@@ -131,7 +134,6 @@ fun SettingsScreen(
     onHighRefreshRateChange: (Boolean) -> Unit,
     onAutoExtractChange: (Boolean) -> Unit,
     onFontScaleChange: (Float) -> Unit,
-    onUseSerifChange: (Boolean) -> Unit,
     onOpenCityPicker: () -> Unit,
     onExportSyncSnapshot: () -> Unit,
     onImportSyncSnapshot: () -> Unit,
@@ -403,6 +405,34 @@ fun SettingsScreen(
                         }
                     }
 
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "App Font (Applies Everywhere)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppFontFamily.entries.chunked(2).forEach { rowFonts ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowFonts.forEach { fontOption ->
+                                    SettingsFontOptionCard(
+                                        fontOption = fontOption,
+                                        selected = uiState.appFontFamily == fontOption,
+                                        onClick = { onFontFamilySelected(fontOption) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(2 - rowFonts.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = "Default Feed Layout",
@@ -596,24 +626,6 @@ fun SettingsScreen(
                             valueRange = 0.85f..1.45f,
                             steps = 5
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TonalToggleButton(
-                                checked = !uiState.readerUseSerif,
-                                onCheckedChange = { onUseSerifChange(false) },
-                                shapes = ToggleButtonDefaults.shapes(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Sans Serif", fontFamily = FontFamily.SansSerif)
-                            }
-                            TonalToggleButton(
-                                checked = uiState.readerUseSerif,
-                                onCheckedChange = { onUseSerifChange(true) },
-                                shapes = ToggleButtonDefaults.shapes(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Editorial Serif", fontFamily = FontFamily.Serif)
-                            }
-                        }
                     }
                 }
             }
@@ -847,10 +859,12 @@ fun SettingsScreen(
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible,
             title = "Settings",
-            subtitle = "Colors, sources & preferences",
-            leadingIcon = Icons.Rounded.Tune,
-            leadingShape = MaterialShapes.Cookie9Sided.toShape(),
-            leadingGradient = Color(0xFF10B981) to Color(0xFF0EA5E9),
+            subtitle = "Theme, fonts, sources & preferences",
+            leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+            leadingShape = CircleShape,
+            leadingContainerColor = cs.surfaceContainerHighest,
+            leadingContentColor = cs.onSurface,
+            onLeadingClick = onBack,
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }
@@ -897,6 +911,7 @@ private fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -904,24 +919,30 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ColorfulIconBadge(
-            icon = icon,
-            startColor = badgeStart,
-            endColor = badgeEnd,
-            size = 38.dp,
-            iconSize = 19.dp,
-            shape = MaterialShapes.Cookie9Sided.toShape()
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (checked) cs.primaryContainer else cs.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = cs.onSurface
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -937,6 +958,7 @@ private fun SettingsActionRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -946,31 +968,109 @@ private fun SettingsActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ColorfulIconBadge(
-            icon = icon,
-            startColor = badgeStart,
-            endColor = badgeEnd,
-            size = 38.dp,
-            iconSize = 19.dp,
-            shape = MaterialShapes.Clover4Leaf.toShape()
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(cs.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = cs.onSecondaryContainer,
+                modifier = Modifier.size(19.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = cs.onSurface
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = cs.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun SettingsFontOptionCard(
+    fontOption: AppFontFamily,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val family = resolveAppFontFamily(fontOption)
+    val bg = if (selected) cs.primaryContainer else cs.surfaceContainerHigh
+    val fg = if (selected) cs.onPrimaryContainer else cs.onSurface
+    val subFg = if (selected) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariant
+    val borderColor = if (selected) cs.primary else Color.Transparent
+
+    Surface(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .border(1.5.dp, borderColor, MaterialTheme.shapes.large)
+            .bouncyClickable(pressedScale = 0.96f, onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = bg,
+        contentColor = fg
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Aa",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = family,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (selected) cs.primary else cs.onSurface
+                )
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = fontOption.label,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = family,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = fg
+            )
+            Text(
+                text = fontOption.tagline,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = family
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = subFg
+            )
+        }
     }
 }
 
@@ -983,11 +1083,10 @@ private fun SettingsThemeTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    val cs = MaterialTheme.colorScheme
+    val bg = if (selected) cs.primaryContainer else cs.surfaceContainerHigh
+    val fg = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
+    val borderColor = if (selected) cs.primary else Color.Transparent
 
     Surface(
         modifier = modifier
@@ -1006,7 +1105,7 @@ private fun SettingsThemeTile(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) fg else iconTint,
+                tint = fg,
                 modifier = Modifier.size(20.dp)
             )
             Text(

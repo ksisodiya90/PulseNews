@@ -255,4 +255,12 @@ class NewsIntelligenceAndSyncTest {
         val takeaways = NewsIntelligenceEngine.extractKeyTakeaways(art, maxBullets = 3)
         assertEquals(3, takeaways.size)
     }
+
+    @Test
+    fun appFontFamilyCatalogHasSixDistinctOptions() {
+        val fonts = com.pulsenews.app.domain.model.AppFontFamily.entries
+        assertEquals(6, fonts.size)
+        assertEquals(6, fonts.map { it.label }.distinct().size)
+        assertTrue(fonts.all { it.tagline.isNotBlank() })
+    }
 }

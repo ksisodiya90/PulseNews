@@ -14,6 +14,7 @@ import com.pulsenews.app.data.remote.RssNetworkService
 import com.pulsenews.app.data.remote.RssParser
 import com.pulsenews.app.data.sync.PulseSyncManager
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.domain.model.ArticleHighlight
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
@@ -42,6 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
+    val appFontFamily: AppFontFamily = AppFontFamily.SYSTEM,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
     val flipAnimationStyle: FlipAnimationStyle = FlipAnimationStyle.FLIPBOARD,
     val selectedCity: String = "Bengaluru",
@@ -91,6 +93,13 @@ class NewsRepository(
         val palette = runCatching {
             AppColorPalette.valueOf(prefs.getString(KEY_COLOR_PALETTE, AppColorPalette.DYNAMIC.name) ?: AppColorPalette.DYNAMIC.name)
         }.getOrDefault(AppColorPalette.DYNAMIC)
+        val useSerif = prefs.getBoolean(KEY_USE_SERIF, false)
+        val storedFont = prefs.getString(KEY_APP_FONT_FAMILY, null)
+        val appFontFamily = if (storedFont != null) {
+            runCatching { AppFontFamily.valueOf(storedFont) }.getOrDefault(AppFontFamily.SYSTEM)
+        } else {
+            if (useSerif) AppFontFamily.NEWSREADER else AppFontFamily.SYSTEM
+        }
         val layout = runCatching {
             FeedLayoutMode.valueOf(prefs.getString(KEY_FEED_LAYOUT, FeedLayoutMode.BIG_LIST.name) ?: FeedLayoutMode.BIG_LIST.name)
         }.getOrDefault(FeedLayoutMode.BIG_LIST)
@@ -99,7 +108,6 @@ class NewsRepository(
         }.getOrDefault(FlipAnimationStyle.FLIPBOARD)
         val city = prefs.getString(KEY_SELECTED_CITY, "Bengaluru") ?: "Bengaluru"
         val fontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.45f)
-        val useSerif = prefs.getBoolean(KEY_USE_SERIF, false)
         val noImageMode = prefs.getBoolean(KEY_NO_IMAGE_MODE, false)
         val highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true)
         val autoExtractEnabled = prefs.getBoolean(KEY_AUTO_EXTRACT, true)
@@ -118,6 +126,7 @@ class NewsRepository(
         return UserPreferences(
             themeMode = themeMode,
             colorPalette = palette,
+            appFontFamily = appFontFamily,
             feedLayoutMode = layout,
             flipAnimationStyle = flipStyle,
             selectedCity = city,
@@ -165,6 +174,10 @@ class NewsRepository(
 
     fun saveColorPalette(palette: AppColorPalette) {
         prefs.edit().putString(KEY_COLOR_PALETTE, palette.name).apply()
+    }
+
+    fun saveAppFontFamily(fontFamily: AppFontFamily) {
+        prefs.edit().putString(KEY_APP_FONT_FAMILY, fontFamily.name).apply()
     }
 
     fun saveFeedLayoutMode(mode: FeedLayoutMode) {
@@ -953,6 +966,7 @@ class NewsRepository(
         private const val KEY_SEEDED_V2 = "starter_sources_seeded_v2"
         private const val KEY_THEME_MODE = "pref_theme_mode"
         private const val KEY_COLOR_PALETTE = "pref_color_palette"
+        private const val KEY_APP_FONT_FAMILY = "pref_app_font_family"
         private const val KEY_FEED_LAYOUT = "pref_feed_layout"
         private const val KEY_FLIP_ANIMATION_STYLE = "pref_flip_animation_style"
         private const val KEY_SELECTED_CITY = "pref_selected_city"

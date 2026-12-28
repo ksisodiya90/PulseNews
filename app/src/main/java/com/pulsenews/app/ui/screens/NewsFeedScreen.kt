@@ -43,7 +43,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
@@ -57,6 +59,8 @@ import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Badge
@@ -164,6 +168,8 @@ fun NewsFeedScreen(
     onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
     onBookmarkClick: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
+    onOpenSettings: () -> Unit,
+    settingsBadgeCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val pullRefreshState = rememberPullToRefreshState()
@@ -190,9 +196,12 @@ fun NewsFeedScreen(
     val activeSource = uiState.selectedSourceId?.let { id ->
         uiState.sources.firstOrNull { it.id == id }
     }
-    var showSmartFiltersSheet by remember { mutableStateOf(false) }
+    var showFeedControlsSheet by remember { mutableStateOf(false) }
     var selectedMarketItem by remember { mutableStateOf<MarketWatchItem?>(null) }
     var selectedClusterForCompare by remember { mutableStateOf<StoryCluster?>(null) }
+
+    val activeControlsBadge = uiState.activeSmartFilterCount +
+        (if (uiState.selectedCategory != "All") 1 else 0)
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -209,7 +218,7 @@ fun NewsFeedScreen(
 
     val headerSubtitle = when {
         activeSource != null -> "${clusters.size} stories"
-        uiState.selectedScope == NewsScope.LOCAL -> "Local Edition · ${clusters.size} stories"
+        uiState.selectedScope == NewsScope.LOCAL -> "Local · tap icon to change city"
         uiState.selectedScope == NewsScope.INDIA -> "$greeting · India"
         uiState.selectedScope == NewsScope.INTERNATIONAL -> "$greeting · World"
         else -> "$greeting · $todayLabel"
@@ -226,13 +235,6 @@ fun NewsFeedScreen(
         NewsScope.INDIA -> MaterialShapes.Sunny.toShape()
         NewsScope.INTERNATIONAL -> MaterialShapes.Cookie9Sided.toShape()
         NewsScope.ALL -> MaterialShapes.SoftBurst.toShape()
-    }
-
-    val headerGradient: Pair<Color, Color> = when (uiState.selectedScope) {
-        NewsScope.LOCAL -> Color(0xFFD9532F) to Color(0xFFEA580C)
-        NewsScope.INDIA -> Color(0xFFB45309) to Color(0xFFD97706)
-        NewsScope.INTERNATIONAL -> Color(0xFF0E7490) to Color(0xFF2563EB)
-        NewsScope.ALL -> Color(0xFF2563EB) to Color(0xFF6D28D9)
     }
 
     Box(
@@ -282,14 +284,10 @@ fun NewsFeedScreen(
                         onMarketQuoteClick = { item, _ -> selectedMarketItem = item },
                         onRefreshMarkets = onRefreshMarkets,
                         onOpenWatchlistSheet = onOpenWatchlistSheet,
-                        onOpenDiscoverFeeds = onOpenDiscoverFeeds,
-                        onOpenTopicControls = onOpenTopicControls,
-                        onOpenDailyDigest = onOpenDailyDigest,
                         onScopeSelected = onScopeSelected,
                         onOpenCityPicker = onOpenCityPicker,
-                        onLayoutSelected = onLayoutSelected,
-                        onOpenSmartFilters = { showSmartFiltersSheet = true },
-                        onCategorySelected = onCategorySelected,
+                        onClearCategory = { onCategorySelected("All") },
+                        onResetSmartFilters = onResetSmartFilters,
                         onClearSourceFilter = onClearSourceFilter
                     )
                 }
@@ -625,42 +623,68 @@ fun NewsFeedScreen(
             AudioMiniPlayerBar(audioController = audioController)
         }
 
-        // Refined Floating Expressive Header Card with spinning emblem + Digest & Refresh buttons
+        // Clean, theme-unified Floating Header with Feed Controls, Refresh & Settings buttons
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible || uiState.isArticleSearchActive,
             title = headerTitle,
             subtitle = headerSubtitle,
             leadingIcon = headerIcon,
             leadingShape = headerShape,
-            leadingGradient = headerGradient,
             onLeadingClick = if (uiState.selectedScope == NewsScope.LOCAL) onOpenCityPicker else null,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             HeaderPillIconButton(
-                icon = Icons.Rounded.Headphones,
-                contentDescription = "Daily Digest & Audio Briefing",
-                tint = headerGradient.first,
-                onClick = onOpenDailyDigest
+                icon = Icons.Rounded.Tune,
+                contentDescription = "Feed controls, layout & filters",
+                highlighted = activeControlsBadge > 0,
+                badgeCount = activeControlsBadge,
+                onClick = { showFeedControlsSheet = true }
             )
             HeaderPillIconButton(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "Refresh feeds",
-                tint = headerGradient.first,
                 isSpinning = uiState.isRefreshing,
                 onClick = onRefresh
+            )
+            HeaderPillIconButton(
+                icon = Icons.Rounded.Settings,
+                contentDescription = "Settings",
+                badgeCount = settingsBadgeCount,
+                onClick = onOpenSettings
             )
         }
     }
 
-    if (showSmartFiltersSheet) {
-        SmartFiltersBottomSheet(
+    if (showFeedControlsSheet) {
+        FeedControlsBottomSheet(
             uiState = uiState,
+            onLayoutSelected = onLayoutSelected,
+            onCategorySelected = onCategorySelected,
             onReadFilterChange = onReadFilterChange,
             onTimeFilterChange = onTimeFilterChange,
             onSortOrderChange = onSortOrderChange,
             onImagesOnlyChange = onImagesOnlyChange,
-            onReset = onResetSmartFilters,
-            onDismiss = { showSmartFiltersSheet = false }
+            onOpenDailyDigest = {
+                showFeedControlsSheet = false
+                onOpenDailyDigest()
+            },
+            onOpenTopicControls = {
+                showFeedControlsSheet = false
+                onOpenTopicControls()
+            },
+            onOpenWatchlistSheet = {
+                showFeedControlsSheet = false
+                onOpenWatchlistSheet()
+            },
+            onOpenDiscoverFeeds = {
+                showFeedControlsSheet = false
+                onOpenDiscoverFeeds()
+            },
+            onReset = {
+                onResetSmartFilters()
+                onCategorySelected("All")
+            },
+            onDismiss = { showFeedControlsSheet = false }
         )
     }
 
@@ -693,20 +717,16 @@ private fun FeedHeaderControls(
     onMarketQuoteClick: (MarketWatchItem, MarketQuote?) -> Unit,
     onRefreshMarkets: () -> Unit,
     onOpenWatchlistSheet: () -> Unit,
-    onOpenDiscoverFeeds: () -> Unit,
-    onOpenTopicControls: () -> Unit,
-    onOpenDailyDigest: () -> Unit,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
-    onLayoutSelected: (FeedLayoutMode) -> Unit,
-    onOpenSmartFilters: () -> Unit,
-    onCategorySelected: (String) -> Unit,
+    onClearCategory: () -> Unit,
+    onResetSmartFilters: () -> Unit,
     onClearSourceFilter: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 4.dp),
+            .padding(bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         var localSearchQuery by rememberSaveable { mutableStateOf(uiState.articleSearchQuery) }
@@ -728,7 +748,7 @@ private fun FeedHeaderControls(
                         localSearchQuery = next
                         onSearchQueryChange(next)
                     },
-                    placeholder = { Text("Search headlines, full text, topics, or outlets…") },
+                    placeholder = { Text("Search headlines, topics, or outlets…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (localSearchQuery.isNotEmpty()) {
@@ -777,7 +797,44 @@ private fun FeedHeaderControls(
             }
         }
 
-        // Live Horizontal Scrolling Market & Bullion Ticker (Stocks, Indices, Gold & Silver)
+        // Single clean, airy Scope row: All | India | International | Local City
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(NewsScope.entries, key = { it.name }) { scope ->
+                val isSelected = activeSourceTitle == null && uiState.selectedScope == scope
+                TonalToggleButton(
+                    checked = isSelected,
+                    onCheckedChange = {
+                        if (scope == NewsScope.LOCAL && isSelected) {
+                            onOpenCityPicker()
+                        } else {
+                            onScopeSelected(scope)
+                        }
+                    },
+                    shapes = ToggleButtonDefaults.shapes()
+                ) {
+                    if (scope == NewsScope.LOCAL) {
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(uiState.selectedCity, maxLines = 1)
+                    } else if (scope == NewsScope.INTERNATIONAL) {
+                        Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("World", maxLines = 1)
+                    } else {
+                        Text(scope.label, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        if (uiState.isSwitchingCity) {
+            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        // Optional sleek Market & Bullion Ticker (hidden when turned off in Settings / Controls)
         AnimatedVisibility(
             visible = uiState.showMarketTicker && activeSourceTitle == null && uiState.marketWatchlist.isNotEmpty(),
             enter = expandVertically() + fadeIn(),
@@ -793,252 +850,53 @@ private fun FeedHeaderControls(
             )
         }
 
-        // Expressive Scope Selector: All | India | International | Local
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items(NewsScope.entries, key = { it.name }) { scope ->
-                val isSelected = activeSourceTitle == null && uiState.selectedScope == scope
-                TonalToggleButton(
-                    checked = isSelected,
-                    onCheckedChange = { onScopeSelected(scope) },
-                    shapes = ToggleButtonDefaults.shapes()
-                ) {
-                    if (scope == NewsScope.LOCAL) {
-                        Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(uiState.selectedCity, maxLines = 1)
-                    } else if (scope == NewsScope.INTERNATIONAL) {
-                        Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("International", maxLines = 1)
-                    } else {
-                        Text(scope.label, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = activeSourceTitle == null && uiState.selectedScope == NewsScope.LOCAL,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                modifier = Modifier.fillMaxWidth()
+        // Only surface dismissible chips when a specific source, category, or smart filter is active
+        val hasActivePills = activeSourceTitle != null ||
+            uiState.selectedCategory != "All" ||
+            uiState.activeSmartFilterCount > 0
+        if (hasActivePills) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(MaterialShapes.Clover4Leaf.toShape())
-                                    .background(MaterialTheme.colorScheme.tertiary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "${uiState.selectedCity} Local News",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "Live regional city headlines",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = onOpenCityPicker,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text("Change City")
-                        }
-                    }
-
-                    if (uiState.isSwitchingCity) {
-                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-
-        // Layout Switcher Pill Bar (Big List | Small List | Grid | Pinterest) + Smart Filters
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    LayoutPillButton(
-                        icon = Icons.Rounded.ViewAgenda,
-                        label = "Big List",
-                        selected = uiState.feedLayoutMode == FeedLayoutMode.BIG_LIST,
-                        onClick = { onLayoutSelected(FeedLayoutMode.BIG_LIST) }
-                    )
-                    LayoutPillButton(
-                        icon = Icons.AutoMirrored.Rounded.ViewList,
-                        label = "Small List",
-                        selected = uiState.feedLayoutMode == FeedLayoutMode.SMALL_LIST,
-                        onClick = { onLayoutSelected(FeedLayoutMode.SMALL_LIST) }
-                    )
-                    LayoutPillButton(
-                        icon = Icons.Rounded.GridView,
-                        label = "Grid",
-                        selected = uiState.feedLayoutMode == FeedLayoutMode.GRID,
-                        onClick = { onLayoutSelected(FeedLayoutMode.GRID) }
-                    )
-                    LayoutPillButton(
-                        icon = Icons.Rounded.Dashboard,
-                        label = "Pinterest Grid",
-                        selected = uiState.feedLayoutMode == FeedLayoutMode.STAGGERED_GRID,
-                        onClick = { onLayoutSelected(FeedLayoutMode.STAGGERED_GRID) }
-                    )
-                }
-            }
-
-            FilledTonalButton(
-                onClick = onOpenSmartFilters,
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                if (uiState.activeSmartFilterCount > 0) {
-                    BadgedBox(
-                        badge = { Badge { Text(uiState.activeSmartFilterCount.toString()) } }
-                    ) {
-                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                } else {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(6.dp))
-                Text("Filters")
-            }
-        }
-
-        if (activeSourceTitle != null) {
-            InputChip(
-                selected = true,
-                onClick = onClearSourceFilter,
-                label = { Text("Source: $activeSourceTitle") },
-                trailingIcon = {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear source filter", modifier = Modifier.size(16.dp))
-                }
-            )
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "topics_for_you_chip") {
-                    val topicLabel = buildString {
-                        append(if (uiState.personalizedRanking) "For You" else "Topics")
-                        if (uiState.followedTopics.isNotEmpty()) append(" · ${uiState.followedTopics.size}")
-                        if (uiState.mutedHiddenCount > 0) append(" · ${uiState.mutedHiddenCount} muted")
-                    }
-                    FilterChip(
-                        selected = uiState.personalizedRanking || uiState.followedTopics.isNotEmpty() || uiState.mutedKeywords.isNotEmpty(),
-                        onClick = onOpenTopicControls,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(topicLabel) },
-                        shape = RoundedCornerShape(50)
-                    )
-                }
-
-                item(key = "daily_digest_chip") {
-                    FilterChip(
-                        selected = false,
-                        onClick = onOpenDailyDigest,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Headphones,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Briefings & Archive") },
-                        shape = RoundedCornerShape(50)
-                    )
-                }
-
-                if (uiState.availableCategories.size > 2) {
-                    items(uiState.availableCategories, key = { it }) { category ->
-                        val catPalette = PlayfulPalette.categoryGradient(category)
-                        FilterChip(
-                            selected = uiState.selectedCategory == category,
-                            onClick = { onCategorySelected(category) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = PlayfulPalette.categoryIcon(category),
-                                    contentDescription = null,
-                                    tint = catPalette.accent,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                if (activeSourceTitle != null) {
+                    item(key = "active_source") {
+                        InputChip(
+                            selected = true,
+                            onClick = onClearSourceFilter,
+                            label = { Text("Source: $activeSourceTitle") },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear source", modifier = Modifier.size(15.dp))
                             },
-                            label = { Text(category) },
                             shape = RoundedCornerShape(50)
                         )
                     }
                 }
-
-                // Quick "+ Discover Feeds" pill right in the feed strip
-                item(key = "discover_feeds_chip") {
-                    FilterChip(
-                        selected = false,
-                        onClick = onOpenDiscoverFeeds,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Discover Feeds") },
-                        shape = RoundedCornerShape(50)
-                    )
+                if (uiState.selectedCategory != "All") {
+                    item(key = "active_category") {
+                        InputChip(
+                            selected = true,
+                            onClick = onClearCategory,
+                            label = { Text(uiState.selectedCategory) },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear category", modifier = Modifier.size(15.dp))
+                            },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+                if (uiState.activeSmartFilterCount > 0) {
+                    item(key = "active_filters") {
+                        InputChip(
+                            selected = true,
+                            onClick = onResetSmartFilters,
+                            label = { Text("${uiState.activeSmartFilterCount} active filters") },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = "Reset filters", modifier = Modifier.size(15.dp))
+                            },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
                 }
             }
         }
@@ -1046,41 +904,22 @@ private fun FeedHeaderControls(
 }
 
 @Composable
-private fun LayoutPillButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SmartFiltersBottomSheet(
+private fun FeedControlsBottomSheet(
     uiState: PulseUiState,
+    onLayoutSelected: (FeedLayoutMode) -> Unit,
+    onCategorySelected: (String) -> Unit,
     onReadFilterChange: (ArticleReadFilter) -> Unit,
     onTimeFilterChange: (ArticleTimeFilter) -> Unit,
     onSortOrderChange: (ArticleSortOrder) -> Unit,
     onImagesOnlyChange: (Boolean) -> Unit,
+    onOpenDailyDigest: () -> Unit,
+    onOpenTopicControls: () -> Unit,
+    onOpenWatchlistSheet: () -> Unit,
+    onOpenDiscoverFeeds: () -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
@@ -1088,6 +927,7 @@ private fun SmartFiltersBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -1100,16 +940,107 @@ private fun SmartFiltersBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Smart Feed Filters", style = MaterialTheme.typography.headlineSmall)
+                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = cs.primary)
+                    Text("Feed Controls", style = MaterialTheme.typography.headlineSmall)
                 }
-                TextButton(onClick = onReset) {
-                    Text("Reset")
+                if (uiState.activeSmartFilterCount > 0 || uiState.selectedCategory != "All") {
+                    TextButton(onClick = onReset) {
+                        Text("Reset")
+                    }
                 }
             }
 
+            // 1. Feed Layout Mode (hidden out of the main feed bar for an uncluttered look)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("STATUS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("LAYOUT", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val layouts = listOf(
+                        Triple(FeedLayoutMode.BIG_LIST, Icons.Rounded.ViewAgenda, "Big"),
+                        Triple(FeedLayoutMode.SMALL_LIST, Icons.AutoMirrored.Rounded.ViewList, "List"),
+                        Triple(FeedLayoutMode.GRID, Icons.Rounded.GridView, "Grid"),
+                        Triple(FeedLayoutMode.STAGGERED_GRID, Icons.Rounded.Dashboard, "Board")
+                    )
+                    layouts.forEach { (mode, icon, shortLabel) ->
+                        TonalToggleButton(
+                            checked = uiState.feedLayoutMode == mode,
+                            onCheckedChange = { onLayoutSelected(mode) },
+                            shapes = ToggleButtonDefaults.shapes(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(icon, contentDescription = mode.label, modifier = Modifier.size(18.dp))
+                                Text(shortLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Quick Tools (Audio Briefing, Topics & Mutes, Markets, Discover Feeds)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("QUICK TOOLS", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickToolTile(
+                        icon = Icons.Rounded.Headphones,
+                        label = "Daily Briefing",
+                        onClick = onOpenDailyDigest,
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickToolTile(
+                        icon = Icons.Rounded.AutoAwesome,
+                        label = "Topics & Mutes",
+                        onClick = onOpenTopicControls,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickToolTile(
+                        icon = Icons.Rounded.ShowChart,
+                        label = "Market Ticker",
+                        onClick = onOpenWatchlistSheet,
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickToolTile(
+                        icon = Icons.Rounded.Add,
+                        label = "Discover Feeds",
+                        onClick = onOpenDiscoverFeeds,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 3. Categories (clean monochrome theme pills)
+            if (uiState.availableCategories.size > 2) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("CATEGORY", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(uiState.availableCategories, key = { "sheet_cat_$it" }) { category ->
+                            FilterChip(
+                                selected = uiState.selectedCategory == category,
+                                onClick = { onCategorySelected(category) },
+                                label = { Text(category) },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Smart Filters
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("STATUS", style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ArticleReadFilter.entries.forEach { filter ->
                         TonalToggleButton(
@@ -1125,7 +1056,7 @@ private fun SmartFiltersBottomSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TIMEFRAME", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("TIMEFRAME", style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ArticleTimeFilter.entries.forEach { tf ->
                         TonalToggleButton(
@@ -1141,7 +1072,7 @@ private fun SmartFiltersBottomSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("SORT BY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("SORT BY", style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ArticleSortOrder.entries.forEach { sort ->
                         TonalToggleButton(
@@ -1159,8 +1090,8 @@ private fun SmartFiltersBottomSheet(
             if (!uiState.noImageMode) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    color = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1174,13 +1105,13 @@ private fun SmartFiltersBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.Image, contentDescription = null, tint = cs.primary)
                             Column {
                                 Text("Stories with Photos Only", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "Great for Grid and Pinterest layouts",
+                                    "Great for Grid and Board layouts",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                         }
@@ -1191,6 +1122,37 @@ private fun SmartFiltersBottomSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickToolTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        contentColor = cs.onSurface,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }

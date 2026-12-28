@@ -14,6 +14,7 @@ import com.pulsenews.app.domain.engine.DigestItem
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
 import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.domain.model.ArticleHighlight
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
@@ -77,6 +78,7 @@ data class PulseUiState(
     // Appearance, Offline & Layout Preferences
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.DYNAMIC,
+    val appFontFamily: AppFontFamily = AppFontFamily.SYSTEM,
     val feedLayoutMode: FeedLayoutMode = FeedLayoutMode.BIG_LIST,
     val flipAnimationStyle: FlipAnimationStyle = FlipAnimationStyle.FLIPBOARD,
     val noImageMode: Boolean = false,
@@ -204,6 +206,7 @@ class PulseViewModel(
         PulseUiState(
             themeMode = initialPrefs.themeMode,
             colorPalette = initialPrefs.colorPalette,
+            appFontFamily = initialPrefs.appFontFamily,
             feedLayoutMode = initialPrefs.feedLayoutMode,
             flipAnimationStyle = initialPrefs.flipAnimationStyle,
             noImageMode = initialPrefs.noImageMode,
@@ -906,7 +909,13 @@ class PulseViewModel(
         }
     }
 
-    // --- Reader Typography ---
+    // --- Global App Typography ---
+
+    fun setAppFontFamily(fontFamily: AppFontFamily) {
+        repository.saveAppFontFamily(fontFamily)
+        localState.update { it.copy(appFontFamily = fontFamily) }
+        showMessage("App font changed to ${fontFamily.label}")
+    }
 
     fun setReaderFontScale(scale: Float) {
         val clamped = scale.coerceIn(0.85f, 1.45f)

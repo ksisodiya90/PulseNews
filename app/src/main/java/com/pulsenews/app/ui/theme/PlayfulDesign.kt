@@ -79,249 +79,40 @@ data class CardGradientPalette(
 }
 
 /**
- * 8 calm, editorial whisper-tint Light palettes:
- * Dialed-back color saturation for effortless long-form scanning, paired with crisp accent ink.
+ * Cohesive, theme-unified surface & accent palette resolver.
+ * Derives every card surface, badge, border, and ink color strictly from the active
+ * [MaterialTheme.colorScheme] so colors stay calm and consistent across the entire app.
  */
-private val LightCardGradients = listOf(
-    // 0. Soft Mist Blue
-    CardGradientPalette(
-        startColor = Color(0xFFF8FAFE),
-        endColor = Color(0xFFF1F5FC),
-        accent = Color(0xFF2563EB),
-        badgeBg = Color(0xFFE4EDFF),
-        badgeFg = Color(0xFF1D4ED8),
-        borderColor = Color(0xFFD6E2F5),
-        titleColor = Color(0xFF111827),
-        bodyColor = Color(0xFF475569)
-    ),
-    // 1. Warm Sand Coral
-    CardGradientPalette(
-        startColor = Color(0xFFFFFAF7),
-        endColor = Color(0xFFFCF3EE),
-        accent = Color(0xFFD9532F),
-        badgeBg = Color(0xFFFFE8DF),
-        badgeFg = Color(0xFFB83B1A),
-        borderColor = Color(0xFFF3DDD3),
-        titleColor = Color(0xFF1C1917),
-        bodyColor = Color(0xFF57534E)
-    ),
-    // 2. Sage Mist
-    CardGradientPalette(
-        startColor = Color(0xFFF6FBF9),
-        endColor = Color(0xFFEEF7F3),
-        accent = Color(0xFF0F766E),
-        badgeBg = Color(0xFFDCF4EE),
-        badgeFg = Color(0xFF0D635C),
-        borderColor = Color(0xFFD0E9E1),
-        titleColor = Color(0xFF102420),
-        bodyColor = Color(0xFF475E59)
-    ),
-    // 3. Soft Lavender Paper
-    CardGradientPalette(
-        startColor = Color(0xFFFAF8FE),
-        endColor = Color(0xFFF4F0FC),
-        accent = Color(0xFF6D28D9),
-        badgeBg = Color(0xFFECE4FF),
-        badgeFg = Color(0xFF5B21B6),
-        borderColor = Color(0xFFE1D8F5),
-        titleColor = Color(0xFF1A1626),
-        bodyColor = Color(0xFF524B66)
-    ),
-    // 4. Warm Ivory Amber
-    CardGradientPalette(
-        startColor = Color(0xFFFFFCF5),
-        endColor = Color(0xFFFBF5E8),
-        accent = Color(0xFFB45309),
-        badgeBg = Color(0xFFFEF0D1),
-        badgeFg = Color(0xFF92400E),
-        borderColor = Color(0xFFEEE0C4),
-        titleColor = Color(0xFF1F1A11),
-        bodyColor = Color(0xFF5C5242)
-    ),
-    // 5. Blush Linen
-    CardGradientPalette(
-        startColor = Color(0xFFFFF8FA),
-        endColor = Color(0xFFFCF0F4),
-        accent = Color(0xFFBE185D),
-        badgeBg = Color(0xFFFCE2EC),
-        badgeFg = Color(0xFF9D174D),
-        borderColor = Color(0xFFF2D5E0),
-        titleColor = Color(0xFF21131A),
-        bodyColor = Color(0xFF5E4752)
-    ),
-    // 6. Seafoam Paper
-    CardGradientPalette(
-        startColor = Color(0xFFF6FBFC),
-        endColor = Color(0xFFEDF6F8),
-        accent = Color(0xFF0E7490),
-        badgeBg = Color(0xFFDDF3F7),
-        badgeFg = Color(0xFF0C5F76),
-        borderColor = Color(0xFFCFE6EC),
-        titleColor = Color(0xFF102127),
-        bodyColor = Color(0xFF475C63)
-    ),
-    // 7. Slate Periwinkle
-    CardGradientPalette(
-        startColor = Color(0xFFF8F9FE),
-        endColor = Color(0xFFF0F2FA),
-        accent = Color(0xFF4338CA),
-        badgeBg = Color(0xFFE5E7FF),
-        badgeFg = Color(0xFF3730A3),
-        borderColor = Color(0xFFD8DDF3),
-        titleColor = Color(0xFF141729),
-        bodyColor = Color(0xFF4C506B)
-    )
-)
-
-/**
- * 8 refined, low-glare Dark & AMOLED charcoal palettes with whisper-subtle colored tinting
- * and ultra-legible high-contrast typography.
- */
-private val DarkCardGradients = listOf(
-    // 0. Midnight Slate
-    CardGradientPalette(
-        startColor = Color(0xFF141A24),
-        endColor = Color(0xFF10151E),
-        accent = Color(0xFF7CB8FF),
-        badgeBg = Color(0xFF1C2C45),
-        badgeFg = Color(0xFFD4E7FF),
-        borderColor = Color(0xFF24344D),
-        titleColor = Color(0xFFF3F6FA),
-        bodyColor = Color(0xFFAAB6C8)
-    ),
-    // 1. Espresso Terracotta
-    CardGradientPalette(
-        startColor = Color(0xFF1E1715),
-        endColor = Color(0xFF171210),
-        accent = Color(0xFFFFA585),
-        badgeBg = Color(0xFF3B241D),
-        badgeFg = Color(0xFFFFE0D4),
-        borderColor = Color(0xFF422C25),
-        titleColor = Color(0xFFFAF4F2),
-        bodyColor = Color(0xFFC2B2AC)
-    ),
-    // 2. Deep Pine
-    CardGradientPalette(
-        startColor = Color(0xFF121C1A),
-        endColor = Color(0xFF0E1614),
-        accent = Color(0xFF5EEAD4),
-        badgeBg = Color(0xFF19352F),
-        badgeFg = Color(0xFFD1FAF0),
-        borderColor = Color(0xFF224039),
-        titleColor = Color(0xFFF1FAF7),
-        bodyColor = Color(0xFFA7C2BC)
-    ),
-    // 3. Plum Charcoal
-    CardGradientPalette(
-        startColor = Color(0xFF1A1624),
-        endColor = Color(0xFF14111C),
-        accent = Color(0xFFC7B2FF),
-        badgeBg = Color(0xFF2F244A),
-        badgeFg = Color(0xFFEBE2FF),
-        borderColor = Color(0xFF382D54),
-        titleColor = Color(0xFFF6F3FC),
-        bodyColor = Color(0xFFB7AFC9)
-    ),
-    // 4. Warm Obsidian
-    CardGradientPalette(
-        startColor = Color(0xFF1D1A13),
-        endColor = Color(0xFF16140F),
-        accent = Color(0xFFF6CE66),
-        badgeBg = Color(0xFF382E18),
-        badgeFg = Color(0xFFFFF0C4),
-        borderColor = Color(0xFF42371F),
-        titleColor = Color(0xFFFAF7F0),
-        bodyColor = Color(0xFFC4BCA8)
-    ),
-    // 5. Velvet Berry
-    CardGradientPalette(
-        startColor = Color(0xFF1F151B),
-        endColor = Color(0xFF171014),
-        accent = Color(0xFFF99EC8),
-        badgeBg = Color(0xFF3D1F30),
-        badgeFg = Color(0xFFFFDFEE),
-        borderColor = Color(0xFF472739),
-        titleColor = Color(0xFFFAF2F6),
-        bodyColor = Color(0xFFC4AEB9)
-    ),
-    // 6. Deep Cyan Slate
-    CardGradientPalette(
-        startColor = Color(0xFF121B1F),
-        endColor = Color(0xFF0E1518),
-        accent = Color(0xFF6CE2F0),
-        badgeBg = Color(0xFF19323B),
-        badgeFg = Color(0xFFD6F7FC),
-        borderColor = Color(0xFF223D47),
-        titleColor = Color(0xFFF1F9FB),
-        bodyColor = Color(0xFFA8BFC6)
-    ),
-    // 7. Indigo Charcoal
-    CardGradientPalette(
-        startColor = Color(0xFF161826),
-        endColor = Color(0xFF11131E),
-        accent = Color(0xFFA9B4FF),
-        badgeBg = Color(0xFF262A4D),
-        badgeFg = Color(0xFFE5E8FF),
-        borderColor = Color(0xFF2F345C),
-        titleColor = Color(0xFFF3F4FC),
-        bodyColor = Color(0xFFB0B4CC)
-    )
-)
-
 object PlayfulPalette {
 
-    /**
-     * Picks a calm, deterministic whisper-tint palette for each article card so the feed feels
-     * quietly varied and editorial while remaining 100% stable during scrolling.
-     */
     @Composable
     fun cardGradientFor(seed: Long, category: String = ""): CardGradientPalette {
-        if (LocalIsMattePastel.current) {
-            val cs = MaterialTheme.colorScheme
-            return CardGradientPalette(
-                startColor = cs.surfaceContainerLow,
-                endColor = cs.surfaceContainer,
-                accent = cs.primary,
-                badgeBg = cs.primaryContainer,
-                badgeFg = cs.onPrimaryContainer,
-                borderColor = cs.outlineVariant.copy(alpha = 0.72f),
-                titleColor = cs.onSurface,
-                bodyColor = cs.onSurfaceVariant
-            )
-        }
-        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
-        val list = if (isDark) DarkCardGradients else LightCardGradients
-        val catOffset = when (category.lowercase()) {
-            "india" -> 4
-            "local" -> 1
-            "world" -> 0
-            "tech" -> 3
-            "science" -> 6
-            "business", "markets" -> 2
-            "sports" -> 5
-            "design" -> 7
-            else -> 0
-        }
-        val index = abs((seed * 31L + catOffset * 3L).toInt()) % list.size
-        return list[index]
+        val cs = MaterialTheme.colorScheme
+        return CardGradientPalette(
+            startColor = cs.surfaceContainerLow,
+            endColor = cs.surfaceContainer,
+            accent = cs.primary,
+            badgeBg = cs.secondaryContainer,
+            badgeFg = cs.onSecondaryContainer,
+            borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+            titleColor = cs.onSurface,
+            bodyColor = cs.onSurfaceVariant
+        )
     }
 
     @Composable
     fun categoryGradient(category: String): CardGradientPalette {
-        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
-        val list = if (isDark) DarkCardGradients else LightCardGradients
-        val index = when (category.lowercase()) {
-            "india" -> 4
-            "local" -> 1
-            "world" -> 0
-            "tech" -> 3
-            "science" -> 6
-            "business", "markets" -> 2
-            "sports" -> 5
-            "design" -> 7
-            else -> abs(category.hashCode()) % list.size
-        }
-        return list[index]
+        val cs = MaterialTheme.colorScheme
+        return CardGradientPalette(
+            startColor = cs.surfaceContainerLow,
+            endColor = cs.surfaceContainer,
+            accent = cs.primary,
+            badgeBg = cs.primaryContainer,
+            badgeFg = cs.onPrimaryContainer,
+            borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+            titleColor = cs.onSurface,
+            bodyColor = cs.onSurfaceVariant
+        )
     }
 
     fun categoryIcon(category: String): ImageVector = when (category.lowercase()) {

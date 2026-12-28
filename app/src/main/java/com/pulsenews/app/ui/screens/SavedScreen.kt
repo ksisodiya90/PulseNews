@@ -28,14 +28,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
@@ -105,6 +106,8 @@ fun SavedScreen(
     onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
     onToggleBookmark: (Long) -> Unit,
     onExploreFeed: () -> Unit,
+    onOpenSettings: () -> Unit,
+    settingsBadgeCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -348,12 +351,17 @@ fun SavedScreen(
             subtitle = "${bookmarkedArticles.size} saved · ${highlights.size} highlights",
             leadingIcon = Icons.Rounded.Bookmarks,
             leadingShape = MaterialShapes.Cookie9Sided.toShape(),
-            leadingGradient = Color(0xFFBE185D) to Color(0xFFD9532F),
             actions = {
                 HeaderPillIconButton(
                     icon = Icons.Rounded.Sync,
                     contentDescription = "Export sync snapshot",
                     onClick = onExportSyncSnapshot
+                )
+                HeaderPillIconButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    badgeCount = settingsBadgeCount,
+                    onClick = onOpenSettings
                 )
             },
             modifier = Modifier.align(Alignment.TopCenter)
@@ -480,10 +488,10 @@ private fun ReadingHabitsStrip(
                 icon = Icons.Rounded.LocalFireDepartment,
                 value = "${stats.streakDays}d",
                 label = "Streak",
-                tint = Color(0xFFEA580C)
+                tint = cs.primary
             )
             HabitStatTile(
-                icon = Icons.Rounded.MenuBook,
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
                 value = "${stats.totalReadCount}",
                 label = "Read",
                 tint = cs.primary
@@ -492,13 +500,13 @@ private fun ReadingHabitsStrip(
                 icon = Icons.Rounded.Schedule,
                 value = "${stats.totalMinutesRead}m",
                 label = "Time",
-                tint = cs.tertiary
+                tint = cs.secondary
             )
             HabitStatTile(
                 icon = Icons.Rounded.FormatQuote,
                 value = "$highlightCount",
                 label = "Quotes",
-                tint = cs.secondary
+                tint = cs.tertiary
             )
         }
     }
@@ -567,7 +575,6 @@ private fun HighlightCard(
                 Text(
                     text = "“${highlight.quoteText}”",
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic
                     ),
                     color = cs.onSurface,

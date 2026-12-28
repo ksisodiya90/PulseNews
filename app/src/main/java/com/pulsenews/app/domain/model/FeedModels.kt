@@ -37,6 +37,18 @@ enum class AppColorPalette(
     IRIS("Royal Iris")
 }
 
+enum class AppFontFamily(
+    val label: String,
+    val tagline: String
+) {
+    SYSTEM("System", "Native Android default"),
+    PLUS_JAKARTA("Plus Jakarta", "Modern geometric sans"),
+    NEWSREADER("Newsreader", "Editorial newspaper serif"),
+    LORA("Lora", "Warm literary book serif"),
+    SPACE_GROTESK("Space Grotesk", "Crisp neo-grotesque"),
+    JETBRAINS_MONO("JetBrains Mono", "Clean technical mono")
+}
+
 enum class FeedLayoutMode(val label: String) {
     BIG_LIST("Big List"),
     SMALL_LIST("Small List"),

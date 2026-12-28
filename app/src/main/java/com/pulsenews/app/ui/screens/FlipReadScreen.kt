@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.SwipeVertical
@@ -128,6 +129,8 @@ fun FlipReadScreen(
     onRefresh: () -> Unit,
     onArticleClick: (article: ArticleEntity, cornerDp: Float) -> Unit,
     onBookmarkClick: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    settingsBadgeCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -189,7 +192,7 @@ fun FlipReadScreen(
                 .fillMaxSize()
                 .padding(top = statusBarTop + 8.dp, bottom = bottomClearance)
         ) {
-            // Compact Top Floating Controls: Scope, Unread filter, Counter & Animation Style switcher
+            // Compact Top Floating Controls: Scope, Unread filter, Counter, Style & Settings
             FlipTopControlBar(
                 selectedScope = uiState.selectedScope,
                 selectedCity = uiState.selectedCity,
@@ -199,6 +202,7 @@ fun FlipReadScreen(
                 progressFraction = progressFraction,
                 flipStyle = uiState.flipAnimationStyle,
                 isRefreshing = uiState.isRefreshing,
+                settingsBadgeCount = settingsBadgeCount,
                 onScopeSelected = { newScope ->
                     onScopeSelected(newScope)
                     scope.launch { pagerState.scrollToPage(0) }
@@ -209,7 +213,8 @@ fun FlipReadScreen(
                     scope.launch { pagerState.scrollToPage(0) }
                 },
                 onOpenStyleSheet = onOpenStyleSheet,
-                onRefresh = onRefresh
+                onRefresh = onRefresh,
+                onOpenSettings = onOpenSettings
             )
 
             Spacer(Modifier.height(6.dp))
@@ -429,11 +434,13 @@ private fun FlipTopControlBar(
     progressFraction: Float,
     flipStyle: FlipAnimationStyle,
     isRefreshing: Boolean,
+    settingsBadgeCount: Int,
     onScopeSelected: (NewsScope) -> Unit,
     onOpenCityPicker: () -> Unit,
     onToggleUnreadOnly: () -> Unit,
     onOpenStyleSheet: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
 
@@ -443,7 +450,7 @@ private fun FlipTopControlBar(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Top row: Brand pill + story counter + Animation style switcher + Refresh
+        // Top row: Brand pill + story counter + Animation style switcher + Refresh + Settings
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -525,6 +532,24 @@ private fun FlipTopControlBar(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh stories",
                         tint = if (isRefreshing) cs.primary else cs.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenSettings,
+                shape = CircleShape,
+                color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+                contentColor = cs.onSurface,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = if (settingsBadgeCount > 0) cs.primary else cs.onSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -775,8 +800,8 @@ private fun FlipFloatingStoryCard(
                             if (article.fullContentFetched) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xFF059669).copy(alpha = 0.90f),
-                                    contentColor = Color.White
+                                    color = cs.primaryContainer.copy(alpha = 0.94f),
+                                    contentColor = cs.onPrimaryContainer
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -891,11 +916,10 @@ private fun FlipFloatingStoryCard(
                             }
                         }
 
-                        // Bold Editorial Headline
+                        // Bold Editorial Headline (inherits unified app-wide font)
                         Text(
                             text = article.title,
                             style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFamily = if (readerUseSerif) FontFamily.Serif else FontFamily.SansSerif,
                                 fontWeight = FontWeight.ExtraBold,
                                 lineHeight = 29.sp
                             ),
@@ -904,12 +928,11 @@ private fun FlipFloatingStoryCard(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        // Easy-to-Read Concise Story Brief
+                        // Easy-to-Read Concise Story Brief (inherits unified app-wide font)
                         if (briefText.isNotBlank()) {
                             Text(
                                 text = briefText,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = if (readerUseSerif) FontFamily.Serif else FontFamily.SansSerif,
                                     lineHeight = 22.sp
                                 ),
                                 color = bodyColor,
