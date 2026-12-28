@@ -2,6 +2,10 @@ package com.pulsenews.app.data.remote
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -9,7 +13,9 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @Immutable
 data class DictionaryDefinition(
@@ -32,6 +38,12 @@ data class DictionaryEntry(
     val sourceLabel: String = "Dictionary"
 )
 
+data class WordSpan(
+    val word: String,
+    val start: Int,
+    val end: Int
+)
+
 sealed interface DictionaryLookupResult {
     data class Found(val entry: DictionaryEntry) : DictionaryLookupResult
     data class NotFound(val word: String) : DictionaryLookupResult
@@ -39,17 +51,21 @@ sealed interface DictionaryLookupResult {
 }
 
 /**
- * Extracts a clean, lookup-ready English word around a tapped character index inside an article,
- * plus lightweight morphological base-form candidates (plurals, past tense, gerunds, adverbs).
+ * Extracts a clean, lookup-ready English word and its exact character span around a pressed
+ * offset inside an article, plus morphological base-form candidates.
  */
 object WordLookupHelper {
     private val NON_ALPHA_EDGE = Regex("^[^\\p{L}]+|[^\\p{L}]+$")
     private val VALID_WORD_REGEX = Regex("^[\\p{L}][\\p{L}'’\\-]{1,42}$")
 
     fun extractWordAtOffset(text: String, offset: Int): String? {
+        return extractWordSpanAtOffset(text, offset)?.word
+    }
+
+    fun extractWordSpanAtOffset(text: String, offset: Int): WordSpan? {
         if (text.isEmpty() || offset < 0 || offset >= text.length) return null
 
-        // Allow 1-char tolerance if user tapped right on punctuation touching a word
+        // Allow 1-char tolerance if user pressed right on punctuation touching a word
         var pivot = offset
         if (!isWordChar(text[pivot])) {
             pivot = when {
@@ -65,16 +81,22 @@ object WordLookupHelper {
         var end = pivot + 1
         while (end < text.length && isWordChar(text[end])) end++
 
-        val raw = text.substring(start, end)
+        // Trim non-letter edges while preserving accurate highlight span
+        while (start < end && !text[start].isLetter()) start++
+        while (end > start && !text[end - 1].isLetter()) end--
+        if (end - start < 2) return null
+
+        val rawSlice = text.substring(start, end)
+        val cleanWord = rawSlice
             .replace("’", "'")
             .removeSuffix("'s")
             .removeSuffix("'S")
             .replace(NON_ALPHA_EDGE, "")
             .trim()
 
-        if (raw.length < 2 || !VALID_WORD_REGEX.matches(raw)) return null
-        if (raw.count { it.isLetter() } < 2) return null
-        return raw
+        if (cleanWord.length < 2 || !VALID_WORD_REGEX.matches(cleanWord)) return null
+        if (cleanWord.count { it.isLetter() } < 2) return null
+        return WordSpan(word = cleanWord, start = start, end = end)
     }
 
     /**
@@ -152,61 +174,106 @@ object WordLookupHelper {
 }
 
 /**
- * Instant HTTPS-only dictionary lookup service for Folio's Article Reader.
- * - Primary: Free Dictionary API (rich phonetics, concise meanings, examples & synonyms)
- * - Fallback: Wiktionary REST API (broad news, tech, geopolitical & Indian-English coverage)
- * - Smart morphological stemming for inflected words + 200-entry in-memory LRU cache.
+ * Low-latency HTTPS-only dictionary lookup service for Folio's Article Reader.
+ * - Races Free Dictionary API, Wiktionary REST API, and morphological base stem IN PARALLEL
+ *   so definitions arrive in a single network RTT instead of a multi-second sequential waterfall.
+ * - Persists up to 300 looked-up words in a compact local JSON disk cache for 0ms repeat & offline lookups.
  */
 class DictionaryService(
-    private val client: OkHttpClient = RssNetworkService.defaultOkHttpClient()
+    private val client: OkHttpClient = fastDictionaryOkHttpClient(),
+    private val diskCacheFile: File? = null
 ) {
     private val cache = object : LinkedHashMap<String, DictionaryEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DictionaryEntry>?): Boolean {
             return size > MAX_CACHE_ENTRIES
         }
     }
+    private var diskLoaded = false
+
+    private fun ensureDiskCacheLoaded() {
+        synchronized(cache) {
+            if (diskLoaded) return
+            diskLoaded = true
+            val file = diskCacheFile ?: return
+            if (!file.exists()) return
+            runCatching {
+                val raw = file.readText()
+                if (raw.isBlank()) return
+                val root = JSONObject(raw)
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val obj = root.optJSONObject(k) ?: continue
+                    deserializeCacheEntry(obj)?.let { cache[k] = it }
+                }
+            }
+        }
+    }
+
+    private fun persistCacheAsync() {
+        val file = diskCacheFile ?: return
+        val snapshot: Map<String, DictionaryEntry> = synchronized(cache) { LinkedHashMap(cache) }
+        runCatching {
+            val root = JSONObject()
+            for ((k, entry) in snapshot) {
+                root.put(k, serializeCacheEntry(entry))
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(root.toString())
+        }
+    }
 
     suspend fun lookupWord(rawWord: String): DictionaryLookupResult = withContext(Dispatchers.IO) {
+        ensureDiskCacheLoaded()
         val candidates = WordLookupHelper.candidateLookupForms(rawWord)
         val primaryKey = candidates.firstOrNull() ?: return@withContext DictionaryLookupResult.NotFound(rawWord)
 
         synchronized(cache) {
-            cache[primaryKey]?.let { return@withContext DictionaryLookupResult.Found(it) }
-        }
-
-        var hadNetworkFailure = false
-
-        // 1. Try Free Dictionary API across exact form + morphological stems (max 3 attempts)
-        for (term in candidates.take(3)) {
-            when (val res = fetchFromFreeDictionary(term)) {
-                is FetchOutcome.Hit -> {
-                    synchronized(cache) {
-                        cache[primaryKey] = res.entry
-                        cache[term] = res.entry
-                    }
-                    return@withContext DictionaryLookupResult.Found(res.entry)
-                }
-                FetchOutcome.NotFound -> Unit
-                FetchOutcome.NetworkError -> hadNetworkFailure = true
+            for (key in candidates) {
+                cache[key]?.let { return@withContext DictionaryLookupResult.Found(it) }
             }
         }
 
-        // 2. Fallback to Wiktionary REST API for broader modern / technical / regional vocabulary
-        for (term in candidates.take(2)) {
-            when (val res = fetchFromWiktionary(term)) {
-                is FetchOutcome.Hit -> {
-                    synchronized(cache) {
-                        cache[primaryKey] = res.entry
-                        cache[term] = res.entry
-                    }
-                    return@withContext DictionaryLookupResult.Found(res.entry)
-                }
-                FetchOutcome.NotFound -> Unit
-                FetchOutcome.NetworkError -> hadNetworkFailure = true
+        // Phase 1: Race exact word on Free Dictionary + Wiktionary + first stem (if inflected) in parallel!
+        val primaryTasks = buildList<suspend () -> FetchOutcome> {
+            add { fetchFromFreeDictionary(primaryKey) }
+            add { fetchFromWiktionary(primaryKey) }
+            candidates.getOrNull(1)?.let { stem ->
+                add { fetchFromFreeDictionary(stem) }
             }
         }
 
-        if (hadNetworkFailure) {
+        val phase1 = raceForFirstHit(primaryTasks)
+        if (phase1 is FetchOutcome.Hit) {
+            cacheEntry(primaryKey, phase1.entry)
+            return@withContext DictionaryLookupResult.Found(phase1.entry)
+        }
+
+        // Phase 2 (only if inflected word had extra candidate stems not tried in Phase 1)
+        val extraStems = candidates.drop(1).take(2)
+        if (extraStems.isNotEmpty()) {
+            val secondaryTasks = buildList<suspend () -> FetchOutcome> {
+                extraStems.forEach { stem ->
+                    add { fetchFromWiktionary(stem) }
+                }
+                candidates.getOrNull(2)?.let { stem2 ->
+                    add { fetchFromFreeDictionary(stem2) }
+                }
+            }
+            val phase2 = raceForFirstHit(secondaryTasks)
+            if (phase2 is FetchOutcome.Hit) {
+                cacheEntry(primaryKey, phase2.entry)
+                return@withContext DictionaryLookupResult.Found(phase2.entry)
+            }
+            if (phase2 == FetchOutcome.NetworkError && phase1 == FetchOutcome.NetworkError) {
+                return@withContext DictionaryLookupResult.Error(
+                    word = rawWord,
+                    message = "Could not reach dictionary service. Check your connection and try again."
+                )
+            }
+        }
+
+        if (phase1 == FetchOutcome.NetworkError) {
             DictionaryLookupResult.Error(
                 word = rawWord,
                 message = "Could not reach dictionary service. Check your connection and try again."
@@ -214,6 +281,46 @@ class DictionaryService(
         } else {
             DictionaryLookupResult.NotFound(rawWord)
         }
+    }
+
+    private fun cacheEntry(primaryKey: String, entry: DictionaryEntry) {
+        synchronized(cache) {
+            cache[primaryKey] = entry
+            cache[entry.word.lowercase(Locale.ENGLISH)] = entry
+        }
+        persistCacheAsync()
+    }
+
+    private suspend fun raceForFirstHit(tasks: List<suspend () -> FetchOutcome>): FetchOutcome = coroutineScope {
+        if (tasks.isEmpty()) return@coroutineScope FetchOutcome.NotFound
+        val channel = Channel<FetchOutcome>(capacity = tasks.size)
+        val jobs = tasks.map { block ->
+            launch {
+                val result = runCatching { block() }.getOrDefault(FetchOutcome.NetworkError)
+                channel.trySend(result)
+            }
+        }
+
+        var hadNetworkError = false
+        var hadNotFound = false
+        var hit: FetchOutcome.Hit? = null
+
+        repeat(tasks.size) {
+            val outcome = channel.receive()
+            when (outcome) {
+                is FetchOutcome.Hit -> {
+                    hit = outcome
+                    jobs.forEach { it.cancel() }
+                    return@coroutineScope outcome
+                }
+                FetchOutcome.NotFound -> hadNotFound = true
+                FetchOutcome.NetworkError -> hadNetworkError = true
+            }
+        }
+
+        hit ?: if (hadNotFound) FetchOutcome.NotFound
+        else if (hadNetworkError) FetchOutcome.NetworkError
+        else FetchOutcome.NotFound
     }
 
     private sealed interface FetchOutcome {
@@ -400,9 +507,74 @@ class DictionaryService(
         return null
     }
 
+    private fun serializeCacheEntry(entry: DictionaryEntry): JSONObject {
+        val obj = JSONObject()
+        obj.put("w", entry.word)
+        if (!entry.phonetic.isNullOrBlank()) obj.put("p", entry.phonetic)
+        obj.put("s", entry.sourceLabel)
+        val mArr = JSONArray()
+        entry.meanings.forEach { m ->
+            val mObj = JSONObject()
+            mObj.put("pos", m.partOfSpeech)
+            val dArr = JSONArray()
+            m.definitions.forEach { d ->
+                val dObj = JSONObject()
+                dObj.put("d", d.definition)
+                if (!d.example.isNullOrBlank()) dObj.put("e", d.example)
+                dArr.put(dObj)
+            }
+            mObj.put("defs", dArr)
+            mArr.put(mObj)
+        }
+        obj.put("m", mArr)
+        if (entry.synonyms.isNotEmpty()) {
+            val synArr = JSONArray()
+            entry.synonyms.forEach { synArr.put(it) }
+            obj.put("syn", synArr)
+        }
+        return obj
+    }
+
+    private fun deserializeCacheEntry(obj: JSONObject): DictionaryEntry? {
+        val word = obj.optString("w", "").ifBlank { return null }
+        val phonetic = obj.optString("p", "").takeIf { it.isNotBlank() }
+        val source = obj.optString("s", "Dictionary").ifBlank { "Dictionary" }
+        val mArr = obj.optJSONArray("m") ?: return null
+        val meanings = mutableListOf<DictionaryMeaning>()
+        for (i in 0 until mArr.length()) {
+            val mObj = mArr.optJSONObject(i) ?: continue
+            val pos = mObj.optString("pos", "Definition")
+            val dArr = mObj.optJSONArray("defs") ?: continue
+            val defs = mutableListOf<DictionaryDefinition>()
+            for (j in 0 until dArr.length()) {
+                val dObj = dArr.optJSONObject(j) ?: continue
+                val def = dObj.optString("d", "")
+                if (def.isBlank()) continue
+                val ex = dObj.optString("e", "").takeIf { it.isNotBlank() }
+                defs.add(DictionaryDefinition(def, ex))
+            }
+            if (defs.isNotEmpty()) meanings.add(DictionaryMeaning(pos, defs))
+        }
+        if (meanings.isEmpty()) return null
+        val syns = mutableListOf<String>()
+        obj.optJSONArray("syn")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                arr.optString(i).takeIf { it.isNotBlank() }?.let(syns::add)
+            }
+        }
+        return DictionaryEntry(word, phonetic, meanings, syns, source)
+    }
+
     companion object {
-        private const val MAX_CACHE_ENTRIES = 200
+        private const val MAX_CACHE_ENTRIES = 300
         private const val MAX_RESPONSE_BYTES = 256 * 1024
-        private const val USER_AGENT = "Folio/12.1 (Android News Reader; Dictionary Lookup)"
+        private const val USER_AGENT = "Folio/12.2 (Android News Reader; Dictionary Lookup)"
+
+        fun fastDictionaryOkHttpClient(): OkHttpClient = RssNetworkService.defaultOkHttpClient()
+            .newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(6, TimeUnit.SECONDS)
+            .build()
     }
 }

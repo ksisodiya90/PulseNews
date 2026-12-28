@@ -95,13 +95,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +115,7 @@ import com.pulsenews.app.data.remote.DictionaryEntry
 import com.pulsenews.app.data.remote.DictionaryLookupResult
 import com.pulsenews.app.data.remote.UrlSecurity
 import com.pulsenews.app.data.remote.WordLookupHelper
+import com.pulsenews.app.data.remote.WordSpan
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
 import com.pulsenews.app.domain.model.AppFontFamily
 import com.pulsenews.app.ui.components.AudioMiniPlayerBar
@@ -157,18 +157,19 @@ fun ArticleReaderScreen(
     val chromeController = rememberScrollChromeController()
     var showTypographySheet by remember { mutableStateOf(false) }
     var showReadingListSheet by remember { mutableStateOf(false) }
-    var quoteToShare by remember { mutableStateOf<String?>(null) }
     var lightboxImageUrl by remember { mutableStateOf<String?>(null) }
     var loadGalleryUnderDataSaver by remember(article?.id) { mutableStateOf(false) }
 
-    // Instant Single-Word Dictionary Lookup state
+    // Press-and-Hold Single-Word Dictionary Lookup + in-place word highlight state
     var dictionaryWord by remember { mutableStateOf<String?>(null) }
+    var activeWordHighlight by remember { mutableStateOf<ActiveWordHighlight?>(null) }
     var dictionaryLookupNonce by remember { mutableIntStateOf(0) }
     var isLookingUpWord by remember { mutableStateOf(false) }
     var dictionaryResult by remember { mutableStateOf<DictionaryLookupResult?>(null) }
 
-    fun triggerWordLookup(word: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    fun triggerWordLookup(word: String, highlight: ActiveWordHighlight? = null) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        activeWordHighlight = highlight
         dictionaryWord = word
         dictionaryLookupNonce++
     }
@@ -341,15 +342,22 @@ fun ArticleReaderScreen(
                     }
                 }
 
-                // Editorial Headline (inherits unified global app font; tap any word for meaning)
-                WordTappableText(
+                // Editorial Headline (press & hold any word for instant dictionary meaning)
+                WordLookupText(
                     text = article.title,
+                    blockKey = "headline",
+                    activeHighlight = activeWordHighlight,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.ExtraBold
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    onWordTap = ::triggerWordLookup,
-                    onEmptyTap = { chromeController.toggle() }
+                    onWordLongPress = { span ->
+                        triggerWordLookup(
+                            word = span.word,
+                            highlight = ActiveWordHighlight("headline", span.start, span.end)
+                        )
+                    },
+                    onTap = { chromeController.toggle() }
                 )
 
                 val byline = buildString {
@@ -517,14 +525,21 @@ fun ArticleReaderScreen(
                                                 fontWeight = FontWeight.Black,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            WordTappableText(
+                                            WordLookupText(
                                                 text = bullet,
+                                                blockKey = "tldr_$bullet",
+                                                activeHighlight = activeWordHighlight,
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     lineHeight = 19.sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                onWordTap = ::triggerWordLookup,
-                                                onEmptyTap = { chromeController.toggle() }
+                                                onWordLongPress = { span ->
+                                                    triggerWordLookup(
+                                                        word = span.word,
+                                                        highlight = ActiveWordHighlight("tldr_$bullet", span.start, span.end)
+                                                    )
+                                                },
+                                                onTap = { chromeController.toggle() }
                                             )
                                         }
                                     }
@@ -536,15 +551,16 @@ fun ArticleReaderScreen(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                // Subtle hint for single-word Dictionary lookup & Readwise-style highlights
+                // Subtle hint for press-and-hold Dictionary lookup
                 Text(
-                    text = "Tip: Tap any word for its meaning · Long-press a paragraph to highlight or quote",
+                    text = "Tip: Press and hold any word to look up its dictionary meaning",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
 
-                // Structured Full-Article Text Blocks with single-word dictionary tap & long-press quote share
+                // Structured Full-Article Text Blocks with press-and-hold single-word Dictionary lookup
                 textBlocks.forEachIndexed { idx, block ->
+                    val blockKey = "block_$idx"
                     val isBeingSpoken = audioController.isActive &&
                         audioController.currentTitle == article.title &&
                         audioController.currentSegmentIndex == idx + 1
@@ -555,14 +571,22 @@ fun ArticleReaderScreen(
 
                     when {
                         block.startsWith("## ") -> {
-                            WordTappableText(
-                                text = block.removePrefix("## ").trim(),
+                            val headingText = block.removePrefix("## ").trim()
+                            WordLookupText(
+                                text = headingText,
+                                blockKey = blockKey,
+                                activeHighlight = activeWordHighlight,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
-                                onWordTap = ::triggerWordLookup,
-                                onEmptyTap = { chromeController.toggle() },
+                                onWordLongPress = { span ->
+                                    triggerWordLookup(
+                                        word = span.word,
+                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                    )
+                                },
+                                onTap = { chromeController.toggle() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
@@ -593,33 +617,45 @@ fun ArticleReaderScreen(
                                             .clip(RoundedCornerShape(50))
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
-                                    WordTappableText(
+                                    WordLookupText(
                                         text = cleanQuote,
+                                        blockKey = blockKey,
+                                        activeHighlight = activeWordHighlight,
                                         style = MaterialTheme.typography.bodyLarge.copy(
                                             fontStyle = FontStyle.Italic,
                                             fontSize = bodyFontSize,
                                             lineHeight = bodyLineHeight
                                         ),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        onWordTap = ::triggerWordLookup,
-                                        onEmptyTap = { chromeController.toggle() },
-                                        onLongPress = { quoteToShare = cleanQuote },
+                                        onWordLongPress = { span ->
+                                            triggerWordLookup(
+                                                word = span.word,
+                                                highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                            )
+                                        },
+                                        onTap = { chromeController.toggle() },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
                         }
                         else -> {
-                            WordTappableText(
+                            WordLookupText(
                                 text = block,
+                                blockKey = blockKey,
+                                activeHighlight = activeWordHighlight,
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontSize = bodyFontSize,
                                     lineHeight = bodyLineHeight
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
-                                onWordTap = ::triggerWordLookup,
-                                onEmptyTap = { chromeController.toggle() },
-                                onLongPress = { quoteToShare = block },
+                                onWordLongPress = { span ->
+                                    triggerWordLookup(
+                                        word = span.word,
+                                        highlight = ActiveWordHighlight(blockKey, span.start, span.end)
+                                    )
+                                },
+                                onTap = { chromeController.toggle() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
@@ -874,13 +910,19 @@ fun ArticleReaderScreen(
                                     Icon(Icons.Rounded.FormatSize, contentDescription = "Typography")
                                 }
 
-                                // Clean Quote / Excerpt Share
+                                // Share Whole Article (with clean tracking-stripped URL)
                                 IconButton(
                                     onClick = {
-                                        quoteToShare = NewsIntelligenceEngine.conciseTakeaway(article)
+                                        val cleanUrl = NewsIntelligenceEngine.cleanShareUrl(article.link)
+                                        val shareBody = if (cleanUrl.isNotBlank()) {
+                                            "${article.title}\n\n$cleanUrl"
+                                        } else {
+                                            article.title
+                                        }
+                                        shareCleanText(context, article.title, shareBody)
                                     }
                                 ) {
-                                    Icon(Icons.Rounded.FormatQuote, contentDescription = "Share quote")
+                                    Icon(Icons.Rounded.Share, contentDescription = "Share article")
                                 }
 
                                 // Bookmark + Reading List
@@ -1077,132 +1119,6 @@ fun ArticleReaderScreen(
         }
     }
 
-    // Clean Quote / Excerpt Share Sheet (no messy UTM/tracking links!)
-    if (quoteToShare != null && article != null) {
-        var includeCleanLink by remember { mutableStateOf(true) }
-        val excerpt = quoteToShare!!
-        val formattedShare = remember(excerpt, includeCleanLink, article.title, article.sourceTitle, article.link) {
-            NewsIntelligenceEngine.formatCleanQuoteShare(
-                quoteText = excerpt,
-                articleTitle = article.title,
-                sourceTitle = article.sourceTitle,
-                articleUrl = article.link,
-                includeCleanLink = includeCleanLink
-            )
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { quoteToShare = null },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Share Clean Excerpt",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black
-                    )
-                    IconButton(onClick = { quoteToShare = null }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
-                    }
-                }
-
-                // Editorial Quote Card Preview
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FormatQuote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "“$excerpt”",
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontStyle = FontStyle.Italic
-                            )
-                        )
-                        Text(
-                            text = "— ${article.title} (${article.sourceTitle})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Include Clean Source Link",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Tracking parameters (utm, fbclid, ref) automatically stripped",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = includeCleanLink, onCheckedChange = { includeCleanLink = it })
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            onSaveHighlight(article, excerpt)
-                            quoteToShare = null
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Highlight", maxLines = 1)
-                    }
-                    Button(
-                        onClick = {
-                            shareCleanText(context, article.title, formattedShare)
-                            quoteToShare = null
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Share Quote", maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-
     // Restrained Fullscreen Image Lightbox Dialog
     lightboxImageUrl?.let { url ->
         Dialog(
@@ -1237,69 +1153,94 @@ fun ArticleReaderScreen(
         }
     }
 
-    // Instant Single-Word Dictionary Bottom Sheet
+    // Instant Press-and-Hold Dictionary Bottom Sheet
     dictionaryWord?.let { activeWord ->
         DictionaryLookupSheet(
             word = activeWord,
             isLoading = isLookingUpWord,
             result = dictionaryResult,
             onPronounce = { audioController.pronounceWord(it) },
-            onLookupSynonym = { syn -> triggerWordLookup(syn) },
+            onLookupSynonym = { syn -> triggerWordLookup(syn, highlight = activeWordHighlight) },
             onRetry = { dictionaryLookupNonce++ },
-            onDismiss = { dictionaryWord = null }
+            onDismiss = {
+                dictionaryWord = null
+                activeWordHighlight = null
+            }
         )
     }
 }
 
+private data class ActiveWordHighlight(
+    val blockKey: String,
+    val start: Int,
+    val end: Int
+)
+
 /**
- * Drop-in Compose [Text] that detects taps on any individual word for instant Dictionary lookup,
- * while preserving empty-margin tap to toggle reader chrome and long-press to highlight/quote.
+ * Cohesive article text component:
+ * - Single tap: never interrupts reading with a dictionary popup (only toggles reader chrome).
+ * - Press & hold on any word: highlights that exact word in place and opens its Dictionary meaning.
  */
 @Composable
-private fun WordTappableText(
+private fun WordLookupText(
     text: String,
+    blockKey: String,
+    activeHighlight: ActiveWordHighlight?,
     style: TextStyle,
     color: Color,
-    onWordTap: (String) -> Unit,
-    onEmptyTap: () -> Unit,
-    onLongPress: (() -> Unit)? = null,
+    onWordLongPress: (WordSpan) -> Unit,
+    onTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
 
+    val highlightForBlock = activeHighlight?.takeIf {
+        it.blockKey == blockKey && it.start >= 0 && it.end <= text.length && it.start < it.end
+    }
+
+    val annotated = remember(text, highlightForBlock, cs.primaryContainer, cs.onPrimaryContainer) {
+        buildAnnotatedString {
+            append(text)
+            if (highlightForBlock != null) {
+                addStyle(
+                    style = SpanStyle(
+                        background = cs.primaryContainer,
+                        color = cs.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    start = highlightForBlock.start,
+                    end = highlightForBlock.end
+                )
+            }
+        }
+    }
+
     Text(
-        text = text,
+        text = annotated,
         style = style,
         color = color,
         onTextLayout = { layoutResult = it },
-        modifier = modifier.pointerInput(text, onLongPress != null) {
+        modifier = modifier.pointerInput(text) {
             detectTapGestures(
-                onTap = { tapOffset ->
-                    val layout = layoutResult
-                    if (layout == null || text.isEmpty()) {
-                        onEmptyTap()
-                        return@detectTapGestures
-                    }
-                    val charOffset = layout.getOffsetForPosition(tapOffset)
+                onTap = { onTap() },
+                onLongPress = { pressOffset ->
+                    val layout = layoutResult ?: return@detectTapGestures
+                    if (text.isEmpty()) return@detectTapGestures
+                    val charOffset = layout.getOffsetForPosition(pressOffset)
                         .coerceIn(0, text.lastIndex)
                     val charBox = layout.getBoundingBox(charOffset)
-                    val withinWordBounds = tapOffset.x >= charBox.left - 18f &&
-                        tapOffset.x <= charBox.right + 18f &&
-                        tapOffset.y >= charBox.top - 12f &&
-                        tapOffset.y <= charBox.bottom + 12f
-                    val tappedWord = if (withinWordBounds) {
-                        WordLookupHelper.extractWordAtOffset(text, charOffset)
+                    val withinWordBounds = pressOffset.x >= charBox.left - 24f &&
+                        pressOffset.x <= charBox.right + 24f &&
+                        pressOffset.y >= charBox.top - 16f &&
+                        pressOffset.y <= charBox.bottom + 16f
+                    val span = if (withinWordBounds) {
+                        WordLookupHelper.extractWordSpanAtOffset(text, charOffset)
                     } else null
-
-                    if (tappedWord != null) {
-                        onWordTap(tappedWord)
-                    } else {
-                        onEmptyTap()
+                    if (span != null) {
+                        onWordLongPress(span)
                     }
-                },
-                onLongPress = if (onLongPress != null) {
-                    { onLongPress() }
-                } else null
+                }
             )
         }
     )
@@ -1317,9 +1258,6 @@ private fun DictionaryLookupSheet(
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val clipboard = LocalClipboardManager.current
-    var copiedFeedback by remember(word, result) { mutableStateOf(false) }
-
     val entry: DictionaryEntry? = (result as? DictionaryLookupResult.Found)?.entry
     val displayWord = (entry?.word ?: word).replaceFirstChar { it.titlecase(Locale.ENGLISH) }
 
@@ -1335,7 +1273,7 @@ private fun DictionaryLookupSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header Row: Word Title + Phonetic + Pronounce + Copy + Close
+            // Clean Header: Word + IPA Phonetic + Pronounce Aloud
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1396,41 +1334,12 @@ private fun DictionaryLookupSheet(
                         )
                     }
                 }
-
-                if (entry != null) {
-                    Surface(
-                        onClick = {
-                            val summary = buildString {
-                                append(displayWord)
-                                if (!entry.phonetic.isNullOrBlank()) append(" (${entry.phonetic})")
-                                entry.meanings.firstOrNull()?.let { m ->
-                                    append(" — ${m.partOfSpeech}: ")
-                                    append(m.definitions.firstOrNull()?.definition.orEmpty())
-                                }
-                            }
-                            clipboard.setText(AnnotatedString(summary))
-                            copiedFeedback = true
-                        },
-                        shape = CircleShape,
-                        color = if (copiedFeedback) cs.primaryContainer else cs.surfaceContainerHighest,
-                        contentColor = if (copiedFeedback) cs.onPrimaryContainer else cs.onSurface,
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = "Copy definition",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
             }
 
             if (isLoading) {
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    text = "Fetching brief definition for “$word”…",
+                    text = "Looking up “$word”…",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
                 )
@@ -1529,10 +1438,7 @@ private fun DictionaryLookupSheet(
                             }
 
                             Text(
-                                text = buildString {
-                                    append("Source: ${found.sourceLabel}")
-                                    if (copiedFeedback) append(" · Copied to clipboard")
-                                },
+                                text = "Source: ${found.sourceLabel}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant
                             )

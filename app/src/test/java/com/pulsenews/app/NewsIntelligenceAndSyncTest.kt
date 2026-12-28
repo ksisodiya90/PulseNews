@@ -268,7 +268,10 @@ class NewsIntelligenceAndSyncTest {
     fun wordLookupHelperExtractsCleanWordAndStemsInflections() {
         val sentence = "Economists praised the unprecedented policy’s rapid acceleration!"
         val tappedIdx = sentence.indexOf("unprecedented") + 4
-        assertEquals("unprecedented", com.pulsenews.app.data.remote.WordLookupHelper.extractWordAtOffset(sentence, tappedIdx))
+        val span = com.pulsenews.app.data.remote.WordLookupHelper.extractWordSpanAtOffset(sentence, tappedIdx)
+        assertNotNull(span)
+        assertEquals("unprecedented", span!!.word)
+        assertEquals("unprecedented", sentence.substring(span.start, span.end))
 
         val possessiveIdx = sentence.indexOf("policy") + 2
         assertEquals("policy", com.pulsenews.app.data.remote.WordLookupHelper.extractWordAtOffset(sentence, possessiveIdx))

@@ -74,7 +74,10 @@ class NewsRepository(
     private val discoveryService: FeedDiscoveryService,
     private val articleExtractor: ArticleExtractor,
     private val marketDataService: MarketDataService = MarketDataService(),
-    private val dictionaryService: com.pulsenews.app.data.remote.DictionaryService = com.pulsenews.app.data.remote.DictionaryService()
+    private val dictionaryService: com.pulsenews.app.data.remote.DictionaryService =
+        com.pulsenews.app.data.remote.DictionaryService(
+            diskCacheFile = java.io.File(appContext.cacheDir, "folio_dict_cache_v1.json")
+        )
 ) {
     private val prefs = appContext.getSharedPreferences("pulsenews_prefs", Context.MODE_PRIVATE)
 
