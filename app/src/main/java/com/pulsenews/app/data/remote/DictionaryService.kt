@@ -2,9 +2,8 @@ package com.pulsenews.app.data.remote
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -50,7 +49,9 @@ data class WordSpan(
     val word: String,
     val start: Int,
     val end: Int,
-    val preferWebLookup: Boolean = false
+    val preferWebLookup: Boolean = false,
+    val prevWord: String? = null,
+    val nextWord: String? = null
 )
 
 sealed interface DictionaryLookupResult {
@@ -67,17 +68,26 @@ sealed interface WebLookupResult {
 
 /**
  * Extracts a clean, lookup-ready word and its exact character span around a pressed offset
- * inside an article, detects acronyms/entities (like MCX, RBI, SEBI, Nifty), and generates
- * morphological base-form candidates.
+ * inside an article, extracts immediate adjacent words so users can expand a single word into
+ * a multi-word phrase in 1 tap, detects true acronyms/brands (like MCX, RBI, SEBI, OpenAI),
+ * and generates English morphological base-form candidates.
  */
 object WordLookupHelper {
     private val NON_ALPHA_EDGE = Regex("^[^\\p{L}0-9]+|[^\\p{L}0-9]+$")
     private val VALID_WORD_REGEX = Regex("^[\\p{L}][\\p{L}0-9'’\\-]{1,42}$")
+    private val SENTENCE_BREAK_CHARS = setOf('.', '!', '?', '\n', '\r', ';')
+    private val COMMON_UPPERCASE_STOP_WORDS = setOf(
+        "IN", "IS", "IT", "TO", "OF", "ON", "AT", "BY", "OR", "AS", "AN",
+        "BE", "DO", "GO", "HE", "IF", "ME", "MY", "NO", "SO", "UP", "WE",
+        "THE", "AND", "FOR", "ARE", "BUT", "NOT", "YOU", "ALL", "CAN", "HAD",
+        "HER", "WAS", "ONE", "OUR", "OUT", "HAS", "HIS", "HOW", "NEW", "NOW"
+    )
     private val CONTEXT_STOP_WORDS = setOf(
         "the", "and", "for", "with", "that", "this", "from", "have", "were", "been",
         "will", "into", "over", "after", "about", "their", "there", "which", "while",
         "where", "what", "when", "they", "said", "says", "also", "more", "than", "then",
-        "some", "such", "only", "very", "just", "most", "even", "like", "your", "ours"
+        "some", "such", "only", "very", "just", "most", "even", "like", "your", "ours",
+        "would", "could", "should", "after", "before", "under", "between", "through"
     )
 
     fun extractWordAtOffset(text: String, offset: Int): String? {
@@ -108,73 +118,114 @@ object WordLookupHelper {
         while (end > start && !text[end - 1].isLetterOrDigit()) end--
         if (end - start < 2) return null
 
-        val rawSlice = text.substring(start, end)
+        val cleanWord = cleanToken(text.substring(start, end)) ?: return null
+
+        val preferWeb = looksLikeAcronymOrEntity(cleanWord)
+        val prevWord = extractAdjacentWord(text, start, direction = -1)
+        val nextWord = extractAdjacentWord(text, end, direction = +1)
+        return WordSpan(
+            word = cleanWord,
+            start = start,
+            end = end,
+            preferWebLookup = preferWeb,
+            prevWord = prevWord,
+            nextWord = nextWord
+        )
+    }
+
+    private fun cleanToken(rawSlice: String): String? {
         val cleanWord = rawSlice
             .replace("’", "'")
             .removeSuffix("'s")
             .removeSuffix("'S")
             .replace(NON_ALPHA_EDGE, "")
             .trim()
-
         if (cleanWord.length < 2 || !VALID_WORD_REGEX.matches(cleanWord)) return null
         if (cleanWord.count { it.isLetter() } < 2) return null
+        return cleanWord
+    }
 
-        val preferWeb = looksLikeAcronymOrEntity(cleanWord, text, start)
-        return WordSpan(word = cleanWord, start = start, end = end, preferWebLookup = preferWeb)
+    private fun extractAdjacentWord(text: String, boundaryIndex: Int, direction: Int): String? {
+        var idx = if (direction < 0) boundaryIndex - 1 else boundaryIndex
+        while (idx in text.indices && !isWordChar(text[idx])) {
+            if (text[idx] in SENTENCE_BREAK_CHARS) return null
+            idx += direction
+        }
+        if (idx !in text.indices) return null
+
+        var start = idx
+        var end = idx + 1
+        while (start > 0 && isWordChar(text[start - 1])) start--
+        while (end < text.length && isWordChar(text[end])) end++
+        while (start < end && !text[start].isLetterOrDigit()) start++
+        while (end > start && !text[end - 1].isLetterOrDigit()) end--
+        if (end - start < 2) return null
+        return cleanToken(text.substring(start, end))
     }
 
     /**
-     * Heuristically detects acronyms (e.g. MCX, RBI, SEBI, IPO, ISRO, NATO) and mid-sentence
-     * proper nouns (e.g. Sensex, Nvidia, Bengaluru) that are much better served by live
-     * Internet / Encyclopedia lookup than a plain English dictionary.
+     * Detects ONLY true ALL-CAPS acronyms/tickers (MCX, RBI, SEBI, IPO, ISRO, NATO),
+     * mixed-case brand entities (OpenAI, iPhone, YouTube), or multi-word phrases.
+     * Deliberately does NOT route ordinary Title-Case headline words away from Dictionary!
      */
-    fun looksLikeAcronymOrEntity(word: String, fullText: String, startIndex: Int): Boolean {
-        val lettersOnly = word.filter { it.isLetter() }
-        if (lettersOnly.length in 2..6 && lettersOnly.all { it.isUpperCase() }) {
+    fun looksLikeAcronymOrEntity(word: String, fullText: String = "", startIndex: Int = 0): Boolean {
+        val trimmed = word.trim()
+        if (trimmed.contains(' ')) return true
+        val lettersOnly = trimmed.filter { it.isLetter() }
+        if (lettersOnly.length in 2..6 &&
+            lettersOnly.all { it.isUpperCase() } &&
+            lettersOnly !in COMMON_UPPERCASE_STOP_WORDS
+        ) {
             return true
         }
-        // Mixed-case brand/entity (e.g. iPhone, OpenAI, YouTube)
-        if (word.length >= 3 && word.drop(1).any { it.isUpperCase() }) {
+        // Mixed-case brand/entity (e.g. iPhone, OpenAI, YouTube, ChatGPT)
+        if (trimmed.length >= 3 &&
+            trimmed.any { it.isLowerCase() } &&
+            trimmed.drop(1).any { it.isUpperCase() }
+        ) {
             return true
-        }
-        // Capitalized proper noun in the middle of a sentence (preceded by non-sentence-ending char)
-        if (word.first().isUpperCase() && startIndex > 1) {
-            var prev = startIndex - 1
-            while (prev > 0 && fullText[prev].isWhitespace()) prev--
-            val prevChar = fullText[prev]
-            if (prevChar !in setOf('.', '!', '?', ':', '“', '"', '\n', '•')) {
-                return true
-            }
         }
         return false
     }
 
     /**
-     * Extracts high-signal keywords from surrounding article headline/paragraph text to disambiguate
-     * acronyms like "MCX" (e.g., matching "Multi Commodity Exchange" when article mentions gold/india/exchange).
+     * Extracts high-signal keywords from surrounding article headline/paragraph text strictly as a
+     * tie-breaker for disambiguating ambiguous acronyms (e.g. MCX -> Multi Commodity Exchange).
      */
     fun extractContextKeywords(contextText: String, excludeWord: String): Set<String> {
         if (contextText.isBlank()) return emptySet()
-        val excludeLower = excludeWord.lowercase(Locale.ENGLISH)
+        val excludeTokens = excludeWord.lowercase(Locale.ENGLISH)
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotBlank() }
+            .toSet()
         return contextText
             .lowercase(Locale.ENGLISH)
             .split(Regex("[^a-z]+"))
             .asSequence()
-            .filter { it.length >= 4 && it != excludeLower && it !in CONTEXT_STOP_WORDS }
+            .filter { it.length >= 4 && it !in excludeTokens && it !in CONTEXT_STOP_WORDS }
             .distinct()
             .take(18)
             .toSet()
     }
 
     /**
-     * Produces ordered candidate forms for dictionary lookup (exact word first, then common
-     * English morphological stems if an inflected form isn't directly indexed).
+     * Produces ordered candidate forms for dictionary lookup (exact word/phrase first, then common
+     * English morphological base stems for single words).
      */
     fun candidateLookupForms(rawWord: String): List<String> {
-        val clean = rawWord.trim()
+        val normalized = rawWord.trim()
             .replace("’", "'")
-            .removeSuffix("'s")
+            .replace(Regex("\\s+"), " ")
             .lowercase(Locale.ENGLISH)
+        if (normalized.length < 2) return emptyList()
+
+        // Multi-word phrase: look up exact phrase without mangling suffixes
+        if (normalized.contains(' ')) {
+            return listOf(normalized)
+        }
+
+        val clean = normalized
+            .removeSuffix("'s")
             .replace(NON_ALPHA_EDGE, "")
         if (clean.length < 2) return emptyList()
 
@@ -241,12 +292,19 @@ object WordLookupHelper {
 }
 
 /**
- * Low-latency HTTPS-only Dictionary + Context-Aware Internet Lookup service for Folio's Article Reader.
- * - Dictionary Mode: Races Free Dictionary API, Wiktionary REST API, and morphological base stems
- *   in parallel + persists up to 300 entries on disk for 0ms repeat & offline lookups.
- * - Internet Lookup Mode: Context-aware Wikipedia Search/Summary + DuckDuckGo Instant Answer
- *   raced in parallel so acronyms & real-world terms (e.g. MCX, SEBI, RBI, NIFTY, Repo) resolve
- *   to the exact relevant real-world meaning for the article being read.
+ * Low-latency HTTPS-only Dictionary + Exact/Context-Disambiguated Web Lookup service for Folio.
+ *
+ * - Dictionary Mode:
+ *   Prefers clean English definitions from Free Dictionary API (with IPA phonetics & synonyms),
+ *   strictly strips Wiktionary embedded quotations/example sentences & grammar-only stubs
+ *   (e.g. "plural of X", "past tense of X"), follows irregular base forms automatically, and
+ *   caches verified v2 entries on disk for instant repeat/offline lookups.
+ *
+ * - Web Lookup Mode:
+ *   Always prioritizes the EXACT word or multi-word phrase requested (direct Wikipedia summary
+ *   first, then strict relevance-gated Wikipedia search, then validated DuckDuckGo Instant Answer).
+ *   Article context is ONLY used as a capped tie-breaker for disambiguating ambiguous acronyms
+ *   like MCX -> Multi Commodity Exchange, never hijacking lookups to unrelated articles.
  */
 class DictionaryService(
     private val client: OkHttpClient = fastDictionaryOkHttpClient(),
@@ -274,10 +332,13 @@ class DictionaryService(
                 val raw = file.readText()
                 if (raw.isBlank()) return
                 val root = JSONObject(raw)
-                val keys = root.keys()
+                // Invalidate legacy v1 cache entries that may have stored Wiktionary stubs/quotes
+                if (root.optInt("_schema", 1) < CACHE_SCHEMA_VERSION) return
+                val entries = root.optJSONObject("entries") ?: return
+                val keys = entries.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    val obj = root.optJSONObject(k) ?: continue
+                    val obj = entries.optJSONObject(k) ?: continue
                     deserializeCacheEntry(obj)?.let { cache[k] = it }
                 }
             }
@@ -288,10 +349,13 @@ class DictionaryService(
         val file = diskCacheFile ?: return
         val snapshot: Map<String, DictionaryEntry> = synchronized(cache) { LinkedHashMap(cache) }
         runCatching {
-            val root = JSONObject()
+            val entriesObj = JSONObject()
             for ((k, entry) in snapshot) {
-                root.put(k, serializeCacheEntry(entry))
+                entriesObj.put(k, serializeCacheEntry(entry))
             }
+            val root = JSONObject()
+            root.put("_schema", CACHE_SCHEMA_VERSION)
+            root.put("entries", entriesObj)
             file.parentFile?.mkdirs()
             file.writeText(root.toString())
         }
@@ -303,50 +367,77 @@ class DictionaryService(
         val primaryKey = candidates.firstOrNull() ?: return@withContext DictionaryLookupResult.NotFound(rawWord)
 
         synchronized(cache) {
-            for (key in candidates) {
-                cache[key]?.let { return@withContext DictionaryLookupResult.Found(it) }
-            }
+            cache[primaryKey]?.let { return@withContext DictionaryLookupResult.Found(it) }
         }
 
-        // Phase 1: Race exact word on Free Dictionary + Wiktionary + first stem (if inflected) in parallel
-        val primaryTasks = buildList<suspend () -> FetchOutcome<DictionaryEntry>> {
-            add { fetchFromFreeDictionary(primaryKey) }
-            add { fetchFromWiktionary(primaryKey) }
-            candidates.getOrNull(1)?.let { stem ->
-                add { fetchFromFreeDictionary(stem) }
-            }
-        }
+        // Phase 1: Fetch Free Dictionary (exact), Free Dictionary (primary stem), and Wiktionary (exact) concurrently,
+        // then choose strictly by definition quality so grammar stubs never beat real meanings.
+        val phase1 = coroutineScope {
+            val freePrimary = async { fetchFromFreeDictionary(primaryKey) }
+            val wiktPrimary = async { fetchFromWiktionaryWithRedirect(primaryKey) }
+            val stem1 = candidates.getOrNull(1)
+            val freeStem1 = stem1?.let { async { fetchFromFreeDictionary(it) } }
 
-        val phase1 = raceForFirstHit(primaryTasks)
-        if (phase1 is FetchOutcome.Hit) {
-            cacheEntry(primaryKey, phase1.value)
-            return@withContext DictionaryLookupResult.Found(phase1.value)
-        }
+            val freePrimaryRes = freePrimary.await()
+            if (freePrimaryRes is FetchOutcome.Hit) {
+                return@coroutineScope Phase1Outcome.Resolved(freePrimaryRes.value)
+            }
 
-        val extraStems = candidates.drop(1).take(2)
-        if (extraStems.isNotEmpty()) {
-            val secondaryTasks = buildList<suspend () -> FetchOutcome<DictionaryEntry>> {
-                extraStems.forEach { stem ->
-                    add { fetchFromWiktionary(stem) }
-                }
-                candidates.getOrNull(2)?.let { stem2 ->
-                    add { fetchFromFreeDictionary(stem2) }
-                }
-            }
-            val phase2 = raceForFirstHit(secondaryTasks)
-            if (phase2 is FetchOutcome.Hit) {
-                cacheEntry(primaryKey, phase2.value)
-                return@withContext DictionaryLookupResult.Found(phase2.value)
-            }
-            if (phase2 == FetchOutcome.NetworkError && phase1 == FetchOutcome.NetworkError) {
-                return@withContext DictionaryLookupResult.Error(
-                    word = rawWord,
-                    message = "Could not reach dictionary. Check your connection and try again."
+            val wiktPrimaryRes = wiktPrimary.await()
+            val freeStem1Res = freeStem1?.await()
+
+            // Prefer clean Free Dictionary base-word definition if Wiktionary only had a form-of stub
+            val wiktEntry = (wiktPrimaryRes as? WiktOutcome.Hit)?.entry
+            val wiktBaseWord = (wiktPrimaryRes as? WiktOutcome.FormOfRedirect)?.baseWord
+
+            when {
+                wiktEntry != null -> Phase1Outcome.Resolved(wiktEntry)
+                freeStem1Res is FetchOutcome.Hit -> Phase1Outcome.Resolved(
+                    annotateBaseForm(freeStem1Res.value, rawWord)
                 )
+                !wiktBaseWord.isNullOrBlank() -> Phase1Outcome.FollowBaseWord(wiktBaseWord)
+                else -> {
+                    val anyNetworkError = freePrimaryRes == FetchOutcome.NetworkError ||
+                        wiktPrimaryRes == WiktOutcome.NetworkError ||
+                        freeStem1Res == FetchOutcome.NetworkError
+                    Phase1Outcome.Unresolved(anyNetworkError)
+                }
             }
         }
 
-        if (phase1 == FetchOutcome.NetworkError) {
+        when (phase1) {
+            is Phase1Outcome.Resolved -> {
+                cacheEntry(primaryKey, phase1.entry)
+                return@withContext DictionaryLookupResult.Found(phase1.entry)
+            }
+            is Phase1Outcome.FollowBaseWord -> {
+                val baseEntry = fetchCleanDefinitionForBase(phase1.baseWord, rawWord)
+                if (baseEntry != null) {
+                    cacheEntry(primaryKey, baseEntry)
+                    return@withContext DictionaryLookupResult.Found(baseEntry)
+                }
+            }
+            is Phase1Outcome.Unresolved -> {
+                // Continue to secondary stems below
+            }
+        }
+
+        // Phase 2: Try remaining morphological stems (e.g. rallied -> rally, dropped -> drop)
+        val extraStems = candidates.drop(1).take(3)
+        if (extraStems.isNotEmpty()) {
+            val resolved = coroutineScope {
+                val jobs = extraStems.map { stem ->
+                    async { fetchCleanDefinitionForBase(stem, rawWord) }
+                }
+                jobs.firstNotNullOfOrNull { it.await() }
+            }
+            if (resolved != null) {
+                cacheEntry(primaryKey, resolved)
+                return@withContext DictionaryLookupResult.Found(resolved)
+            }
+        }
+
+        if (phase1 is Phase1Outcome.Unresolved && phase1.hadNetworkError) {
             DictionaryLookupResult.Error(
                 word = rawWord,
                 message = "Could not reach dictionary. Check your connection and try again."
@@ -356,27 +447,71 @@ class DictionaryService(
         }
     }
 
+    private suspend fun fetchCleanDefinitionForBase(baseWord: String, originalWord: String): DictionaryEntry? = coroutineScope {
+        val cleanBase = baseWord.trim().lowercase(Locale.ENGLISH)
+        if (cleanBase.length < 2) return@coroutineScope null
+        synchronized(cache) {
+            cache[cleanBase]?.let { return@coroutineScope annotateBaseForm(it, originalWord) }
+        }
+        val freeJob = async { fetchFromFreeDictionary(cleanBase) }
+        val wiktJob = async { fetchFromWiktionaryWithRedirect(cleanBase) }
+        val freeRes = freeJob.await()
+        if (freeRes is FetchOutcome.Hit) {
+            return@coroutineScope annotateBaseForm(freeRes.value, originalWord)
+        }
+        val wiktRes = wiktJob.await()
+        if (wiktRes is WiktOutcome.Hit) {
+            return@coroutineScope annotateBaseForm(wiktRes.entry, originalWord)
+        }
+        null
+    }
+
+    private fun annotateBaseForm(entry: DictionaryEntry, originalWord: String): DictionaryEntry {
+        val origClean = originalWord.trim()
+        if (entry.word.equals(origClean, ignoreCase = true)) return entry
+        return entry.copy(sourceLabel = "${entry.sourceLabel} · base form of “$origClean”")
+    }
+
     /**
-     * Looks up a word, acronym, exchange, company, or concept on the live internet (Wikipedia +
-     * DuckDuckGo Instant Answer raced in parallel) using [articleContext] to disambiguate
-     * ambiguous acronyms like "MCX" -> "Multi Commodity Exchange".
+     * Looks up the exact word or multi-word phrase on the web (Wikipedia exact summary first,
+     * then relevance-gated Wikipedia search, then validated DuckDuckGo Instant Answer).
+     * Article context is used ONLY as a bounded tie-breaker for ambiguous acronyms (like MCX).
      */
     suspend fun lookupWebTerm(rawTerm: String, articleContext: String = ""): WebLookupResult = withContext(Dispatchers.IO) {
-        val clean = rawTerm.trim()
+        val clean = rawTerm.trim().replace(Regex("\\s+"), " ")
         if (clean.length < 2) return@withContext WebLookupResult.NotFound(rawTerm)
 
-        val contextKeywords = WordLookupHelper.extractContextKeywords(articleContext, clean)
+        val isAcronym = isAllCapsAcronym(clean)
+        val contextKeywords = if (isAcronym) {
+            WordLookupHelper.extractContextKeywords(articleContext, clean)
+        } else {
+            emptySet()
+        }
         val cacheKey = "${clean.lowercase(Locale.ENGLISH)}|${contextKeywords.take(3).sorted().joinToString(",")}"
         synchronized(webCache) {
             webCache[cacheKey]?.let { return@withContext WebLookupResult.Found(it) }
         }
 
-        val tasks = listOf<suspend () -> FetchOutcome<WebLookupEntry>>(
-            { fetchFromWikipediaContextAware(clean, contextKeywords) },
-            { fetchFromDuckDuckGoInstant(clean) }
-        )
+        val outcome = coroutineScope {
+            val wikiJob = async { fetchFromWikipediaExactOrRelevant(clean, contextKeywords, isAcronym) }
+            val ddgJob = async { fetchFromDuckDuckGoInstant(clean) }
 
-        when (val outcome = raceForFirstHit(tasks)) {
+            val wikiRes = wikiJob.await()
+            if (wikiRes is FetchOutcome.Hit) {
+                return@coroutineScope wikiRes
+            }
+            val ddgRes = ddgJob.await()
+            if (ddgRes is FetchOutcome.Hit) {
+                return@coroutineScope ddgRes
+            }
+            if (wikiRes == FetchOutcome.NetworkError && ddgRes == FetchOutcome.NetworkError) {
+                FetchOutcome.NetworkError
+            } else {
+                FetchOutcome.NotFound
+            }
+        }
+
+        when (outcome) {
             is FetchOutcome.Hit -> {
                 synchronized(webCache) { webCache[cacheKey] = outcome.value }
                 WebLookupResult.Found(outcome.value)
@@ -389,6 +524,12 @@ class DictionaryService(
         }
     }
 
+    private fun isAllCapsAcronym(term: String): Boolean {
+        if (term.contains(' ')) return false
+        val letters = term.filter { it.isLetter() }
+        return letters.length in 2..6 && letters.all { it.isUpperCase() }
+    }
+
     private fun cacheEntry(primaryKey: String, entry: DictionaryEntry) {
         synchronized(cache) {
             cache[primaryKey] = entry
@@ -397,61 +538,83 @@ class DictionaryService(
         persistCacheAsync()
     }
 
-    private suspend fun <T> raceForFirstHit(tasks: List<suspend () -> FetchOutcome<T>>): FetchOutcome<T> = coroutineScope {
-        if (tasks.isEmpty()) return@coroutineScope FetchOutcome.NotFound
-        val channel = Channel<FetchOutcome<T>>(capacity = tasks.size)
-        val jobs = tasks.map { block ->
-            launch {
-                val result = runCatching { block() }.getOrDefault(FetchOutcome.NetworkError)
-                channel.trySend(result)
-            }
-        }
-
-        var hadNetworkError = false
-        var hadNotFound = false
-
-        repeat(tasks.size) {
-            val outcome = channel.receive()
-            when (outcome) {
-                is FetchOutcome.Hit -> {
-                    jobs.forEach { it.cancel() }
-                    return@coroutineScope outcome
-                }
-                FetchOutcome.NotFound -> hadNotFound = true
-                FetchOutcome.NetworkError -> hadNetworkError = true
-            }
-        }
-
-        if (hadNotFound) FetchOutcome.NotFound
-        else if (hadNetworkError) FetchOutcome.NetworkError
-        else FetchOutcome.NotFound
-    }
-
     private sealed interface FetchOutcome<out T> {
         data class Hit<T>(val value: T) : FetchOutcome<T>
         data object NotFound : FetchOutcome<Nothing>
         data object NetworkError : FetchOutcome<Nothing>
     }
 
-    // --- Context-Aware Wikipedia + DuckDuckGo Internet Lookup ---
+    private sealed interface WiktOutcome {
+        data class Hit(val entry: DictionaryEntry) : WiktOutcome
+        data class FormOfRedirect(val baseWord: String) : WiktOutcome
+        data object NotFound : WiktOutcome
+        data object NetworkError : WiktOutcome
+    }
 
-    private fun fetchFromWikipediaContextAware(term: String, contextKeywords: Set<String>): FetchOutcome<WebLookupEntry> {
+    private sealed interface Phase1Outcome {
+        data class Resolved(val entry: DictionaryEntry) : Phase1Outcome
+        data class FollowBaseWord(val baseWord: String) : Phase1Outcome
+        data class Unresolved(val hadNetworkError: Boolean) : Phase1Outcome
+    }
+
+    // --- Exact-First + Relevance-Gated Wikipedia & DuckDuckGo Web Lookup ---
+
+    private fun fetchFromWikipediaExactOrRelevant(
+        term: String,
+        contextKeywords: Set<String>,
+        isAcronym: Boolean
+    ): FetchOutcome<WebLookupEntry> {
         return try {
-            // 1. Search Wikipedia (with top 2 context terms if acronym/ambiguous, plus raw term)
-            val contextHint = contextKeywords.take(2).joinToString(" ")
-            val searchQuery = if (contextHint.isNotBlank() && term.length <= 6 && term.all { it.isUpperCase() || it.isDigit() }) {
-                "$term $contextHint"
-            } else {
-                term
+            // 1. Direct exact Wikipedia summary first (zero chance of unrelated articles!)
+            // For short ALL-CAPS acronyms (e.g. MCX), skip direct summary if it's a disambiguation or Roman numeral.
+            val directOutcome = fetchWikipediaSummaryByTitle(term)
+            if (directOutcome is FetchOutcome.Hit) {
+                val entry = directOutcome.value
+                val looksTrivialAcronym = isAcronym && (
+                    entry.summary.contains("roman numeral", ignoreCase = true) ||
+                        entry.title.startsWith("ISO ", ignoreCase = true)
+                    )
+                if (!looksTrivialAcronym && isSummaryRelevantToTerm(entry, term)) {
+                    return directOutcome
+                }
             }
 
-            val bestTitle = searchBestWikipediaTitle(searchQuery, term, contextKeywords)
-                ?: (if (searchQuery != term) searchBestWikipediaTitle(term, term, contextKeywords) else null)
-                ?: term
+            // 2. Search Wikipedia using ONLY the user's exact word/phrase
+            var bestTitle = searchBestWikipediaTitle(
+                query = term,
+                originalTerm = term,
+                contextKeywords = contextKeywords
+            )
 
+            // 3. ONLY for ambiguous ALL-CAPS acronyms (like MCX) where bare search had no relevant non-disambig hit,
+            // try ONE context-assisted search while still enforcing strict relevance to the acronym itself!
+            if (bestTitle == null && isAcronym && contextKeywords.isNotEmpty()) {
+                val hint = contextKeywords.first()
+                bestTitle = searchBestWikipediaTitle(
+                    query = "$term $hint",
+                    originalTerm = term,
+                    contextKeywords = contextKeywords
+                )
+            }
+
+            if (bestTitle == null) return FetchOutcome.NotFound
+
+            val summaryOutcome = fetchWikipediaSummaryByTitle(bestTitle)
+            if (summaryOutcome is FetchOutcome.Hit && isSummaryRelevantToTerm(summaryOutcome.value, term)) {
+                summaryOutcome
+            } else {
+                FetchOutcome.NotFound
+            }
+        } catch (_: Exception) {
+            FetchOutcome.NetworkError
+        }
+    }
+
+    private fun fetchWikipediaSummaryByTitle(title: String): FetchOutcome<WebLookupEntry> {
+        return try {
             val summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary".toHttpUrl()
                 .newBuilder()
-                .addPathSegment(bestTitle.replace(" ", "_"))
+                .addPathSegment(title.trim().replace(" ", "_"))
                 .build()
             val req = Request.Builder()
                 .url(summaryUrl)
@@ -486,7 +649,7 @@ class DictionaryService(
                 .addQueryParameter("action", "query")
                 .addQueryParameter("list", "search")
                 .addQueryParameter("srsearch", query)
-                .addQueryParameter("srlimit", "6")
+                .addQueryParameter("srlimit", "8")
                 .addQueryParameter("utf8", "1")
                 .addQueryParameter("format", "json")
                 .build()
@@ -516,7 +679,11 @@ class DictionaryService(
                 ?: return null
             if (results.length() == 0) return null
 
-            val termLower = originalTerm.lowercase(Locale.ENGLISH)
+            val termClean = originalTerm.trim().replace(Regex("\\s+"), " ")
+            val termLower = termClean.lowercase(Locale.ENGLISH)
+            val termTokens = termLower.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }
+            val isAcronym = isAllCapsAcronym(termClean)
+
             var bestTitle: String? = null
             var bestScore = Double.NEGATIVE_INFINITY
 
@@ -527,26 +694,53 @@ class DictionaryService(
                 val snippet = Jsoup.parse(item.optString("snippet", "")).text().lowercase(Locale.ENGLISH)
                 val titleLower = title.lowercase(Locale.ENGLISH)
 
-                var score = 10.0 - i * 1.1
+                // Always skip disambiguation pages outright
+                if (titleLower.contains("(disambiguation)") ||
+                    snippet.contains("may refer to") ||
+                    snippet.contains("can refer to")
+                ) {
+                    continue
+                }
 
-                // Strongly penalize disambiguation & Roman numeral / trivial ISO pages
-                if (titleLower.contains("(disambiguation)") || snippet.contains("may refer to")) {
+                // Strict relevance check: NEVER pick an unrelated article that isn't actually about originalTerm!
+                if (!isCandidateRelevantToTerm(titleLower, snippet, termLower, termTokens, isAcronym)) {
+                    continue
+                }
+
+                var score = 10.0 - i * 0.9
+
+                if (snippet.contains("roman numeral") || (isAcronym && titleLower.startsWith("iso "))) {
                     score -= 18.0
                 }
-                if (snippet.contains("roman numeral") || titleLower.startsWith("iso ")) {
-                    score -= 10.0
+
+                // Exact or parenthetical title match is unbeatable
+                val titleWithoutParen = titleLower.substringBefore(" (").trim()
+                when {
+                    titleLower == termLower || titleWithoutParen == termLower -> score += 50.0
+                    termTokens.size > 1 && termTokens.all { containsWholeWord(titleLower, it) } -> score += 34.0
+                    containsWholeWord(titleLower, termLower) -> score += 18.0
                 }
 
-                // Reward matching context keywords from the article being read (e.g., MCX + commodity/gold/India)
-                val combined = "$titleLower $snippet"
-                val contextHits = contextKeywords.count { kw -> combined.contains(kw) }
-                score += contextHits * 4.5
+                // Acronym explicitly defined in snippet (e.g. "Multi Commodity Exchange of India Limited (MCX)")
+                if (isAcronym && (snippet.contains("($termLower)") || snippet.startsWith("$termLower "))) {
+                    score += 24.0
+                }
+                if (isAcronym && titleInitialsMatchAcronym(titleLower, termLower)) {
+                    score += 18.0
+                }
 
-                // Reward exact title match only when NOT a disambiguation page
-                if (titleLower == termLower && !snippet.contains("may refer to")) {
-                    score += 5.0
-                } else if (snippet.contains("($termLower)") || titleLower.contains(termLower)) {
-                    score += 3.0
+                // Multi-word token coverage bonus
+                if (termTokens.size > 1) {
+                    val combined = "$titleLower $snippet"
+                    val tokenHits = termTokens.count { containsWholeWord(combined, it) }
+                    score += tokenHits * 8.0
+                }
+
+                // Capped context tie-breaker ONLY for disambiguating acronyms (max +9.0, can never beat exact title!)
+                if (isAcronym && contextKeywords.isNotEmpty()) {
+                    val combined = "$titleLower $snippet"
+                    val contextHits = contextKeywords.count { kw -> combined.contains(kw) }.coerceAtMost(3)
+                    score += contextHits * 3.0
                 }
 
                 if (score > bestScore) {
@@ -554,8 +748,71 @@ class DictionaryService(
                     bestTitle = title
                 }
             }
-            bestTitle
+            if (bestScore > 0.0) bestTitle else null
         }.getOrNull()
+    }
+
+    private fun isCandidateRelevantToTerm(
+        titleLower: String,
+        snippetLower: String,
+        termLower: String,
+        termTokens: List<String>,
+        isAcronym: Boolean
+    ): Boolean {
+        val titleWithoutParen = titleLower.substringBefore(" (").trim()
+        if (titleLower == termLower || titleWithoutParen == termLower) return true
+        if (containsWholeWord(titleLower, termLower)) return true
+
+        if (isAcronym) {
+            if (snippetLower.contains("($termLower)")) return true
+            if (titleInitialsMatchAcronym(titleLower, termLower)) return true
+            if (containsWholeWord(snippetLower, termLower)) return true
+            return false
+        }
+
+        if (termTokens.size > 1) {
+            val combined = "$titleLower $snippetLower"
+            val matched = termTokens.count { containsWholeWord(combined, it) }
+            val titleMatched = termTokens.count { containsWholeWord(titleLower, it) }
+            return titleMatched >= 1 && matched >= ((termTokens.size + 1) / 2)
+        }
+
+        // Single non-acronym word: title must start with or contain the stem (e.g. "inflation" -> "Inflation" / "Monetary inflation")
+        val stem = termLower.trimEnd('s')
+        return titleLower.startsWith(stem) || containsWholeWord(titleLower, stem)
+    }
+
+    private fun isSummaryRelevantToTerm(entry: WebLookupEntry, term: String): Boolean {
+        val clean = term.trim().replace(Regex("\\s+"), " ")
+        val termLower = clean.lowercase(Locale.ENGLISH)
+        val termTokens = termLower.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }
+        val isAcronym = isAllCapsAcronym(clean)
+        val titleLower = entry.title.lowercase(Locale.ENGLISH)
+        val summaryLower = entry.summary.lowercase(Locale.ENGLISH)
+        return isCandidateRelevantToTerm(titleLower, summaryLower, termLower, termTokens, isAcronym)
+    }
+
+    private fun titleInitialsMatchAcronym(titleLower: String, acronymLower: String): Boolean {
+        if (acronymLower.length !in 2..6) return false
+        val ignoreWords = setOf("of", "the", "and", "in", "for", "on", "to")
+        val allWords = titleLower.split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        if (allWords.size < 2) return false
+        val initialsAll = allWords.map { it.first() }.joinToString("")
+        val initialsFiltered = allWords.filterNot { it in ignoreWords }.map { it.first() }.joinToString("")
+        if (initialsAll.startsWith(acronymLower) || initialsFiltered.startsWith(acronymLower)) return true
+        // Also support abbreviations like MCX -> Multi Commodity Exchange (m-c-ex)
+        if (acronymLower.endsWith("x") && initialsFiltered.startsWith(acronymLower.dropLast(1)) &&
+            allWords.any { it.startsWith("exch") || it.contains('x') }
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun containsWholeWord(haystack: String, needle: String): Boolean {
+        if (needle.isBlank()) return false
+        val pattern = Regex("(?<![a-z0-9])${Regex.escape(needle)}(?![a-z0-9])")
+        return pattern.containsMatchIn(haystack)
     }
 
     internal fun parseWikipediaSummaryJson(json: String): WebLookupEntry? {
@@ -567,6 +824,7 @@ class DictionaryService(
             val title = obj.optString("title", "").trim()
             val extract = obj.optString("extract", "").replace(Regex("\\s+"), " ").trim()
             if (title.isBlank() || extract.length < 20) return null
+            if (extract.contains("may refer to:", ignoreCase = true)) return null
             val description = obj.optString("description", "").trim().takeIf { it.isNotBlank() }
             val pageUrl = obj.optJSONObject("content_urls")
                 ?.optJSONObject("mobile")
@@ -606,7 +864,11 @@ class DictionaryService(
                 if (!resp.isSuccessful) return FetchOutcome.NetworkError
                 val body = UrlSecurity.readBoundedString(resp.body, MAX_RESPONSE_BYTES)
                 val parsed = parseDuckDuckGoJson(body, term)
-                if (parsed != null) FetchOutcome.Hit(parsed) else FetchOutcome.NotFound
+                if (parsed != null && isSummaryRelevantToTerm(parsed, term)) {
+                    FetchOutcome.Hit(parsed)
+                } else {
+                    FetchOutcome.NotFound
+                }
             }
         } catch (_: Exception) {
             FetchOutcome.NetworkError
@@ -648,7 +910,7 @@ class DictionaryService(
         return if (built.length >= 40) built else text.take(maxChars - 1).trimEnd() + "…"
     }
 
-    // --- Dictionary Providers ---
+    // --- Dictionary Providers (Clean Real Meanings Only — Never Grammar Stubs or Quotations!) ---
 
     private fun fetchFromFreeDictionary(word: String): FetchOutcome<DictionaryEntry> {
         return try {
@@ -677,11 +939,11 @@ class DictionaryService(
         }
     }
 
-    private fun fetchFromWiktionary(word: String): FetchOutcome<DictionaryEntry> {
+    private fun fetchFromWiktionaryWithRedirect(word: String): WiktOutcome {
         return try {
             val url = "https://en.wiktionary.org/api/rest_v1/page/definition".toHttpUrl()
                 .newBuilder()
-                .addPathSegment(word)
+                .addPathSegment(word.replace(" ", "_"))
                 .build()
             val request = Request.Builder()
                 .url(url)
@@ -690,18 +952,65 @@ class DictionaryService(
                 .build()
             client.newCall(request).execute().use { response ->
                 when {
-                    response.code == 404 -> FetchOutcome.NotFound
-                    !response.isSuccessful -> FetchOutcome.NetworkError
+                    response.code == 404 -> WiktOutcome.NotFound
+                    !response.isSuccessful -> WiktOutcome.NetworkError
                     else -> {
                         val body = UrlSecurity.readBoundedString(response.body, MAX_RESPONSE_BYTES)
                         val parsed = parseWiktionaryJson(body, word = word)
-                        if (parsed != null) FetchOutcome.Hit(parsed) else FetchOutcome.NotFound
+                        if (parsed != null) {
+                            WiktOutcome.Hit(parsed)
+                        } else {
+                            val redirectBase = extractWiktionaryFormOfBase(body)
+                            if (!redirectBase.isNullOrBlank() && !redirectBase.equals(word, ignoreCase = true)) {
+                                WiktOutcome.FormOfRedirect(redirectBase)
+                            } else {
+                                WiktOutcome.NotFound
+                            }
+                        }
                     }
                 }
             }
         } catch (_: Exception) {
-            FetchOutcome.NetworkError
+            WiktOutcome.NetworkError
         }
+    }
+
+    internal fun isStubOrQuoteDefinition(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.length < 6) return true
+        val lower = trimmed.lowercase(Locale.ENGLISH)
+
+        // Reject grammar-only cross-reference stubs (e.g. "plural of market", "simple past of surge")
+        if (FORM_OF_STUB_REGEX.containsMatchIn(lower)) return true
+
+        // Reject bare quotations / literary citations that aren't actual definitions
+        if (trimmed.startsWith("\"") || trimmed.startsWith("“") || trimmed.startsWith("'")) return true
+        if (CITATION_YEAR_REGEX.containsMatchIn(trimmed)) return true
+        return false
+    }
+
+    internal fun extractFormOfBaseWord(text: String): String? {
+        val match = FORM_OF_BASE_REGEX.find(text.trim()) ?: return null
+        val candidate = match.groupValues.getOrNull(1)?.trim()?.trimEnd('.', ',', ';', ')') ?: return null
+        return candidate.takeIf { it.length in 2..36 && it.all { ch -> ch.isLetter() || ch == '-' || ch == '\'' } }
+    }
+
+    private fun extractWiktionaryFormOfBase(json: String): String? {
+        if (json.isBlank()) return null
+        return runCatching {
+            val enArray = JSONObject(json).optJSONArray("en") ?: return null
+            for (i in 0 until enArray.length()) {
+                val defsArr = enArray.optJSONObject(i)?.optJSONArray("definitions") ?: continue
+                for (d in 0 until defsArr.length()) {
+                    val rawHtml = defsArr.optJSONObject(d)?.optString("definition", "") ?: continue
+                    val doc = Jsoup.parseBodyFragment(rawHtml)
+                    doc.select("dl, ul, ol, .h-usage-example, .e-example, .citation").remove()
+                    val clean = doc.text().replace(Regex("\\s+"), " ").trim()
+                    extractFormOfBaseWord(clean)?.let { return it }
+                }
+            }
+            null
+        }.getOrNull()
     }
 
     internal fun parseFreeDictionaryJson(json: String, fallbackWord: String): DictionaryEntry? {
@@ -746,9 +1055,9 @@ class DictionaryService(
                         if (targetList.size >= 2) break
                         val dObj = defsArr.optJSONObject(d) ?: continue
                         val defText = dObj.optString("definition", "").replace(Regex("\\s+"), " ").trim()
-                        if (defText.length < 4) continue
+                        if (isStubOrQuoteDefinition(defText)) continue
                         val exText = dObj.optString("example", "").replace(Regex("\\s+"), " ").trim()
-                            .takeIf { it.isNotBlank() }
+                            .takeIf { it.length in 8..130 }
                         if (targetList.none { it.definition.equals(defText, ignoreCase = true) }) {
                             targetList.add(DictionaryDefinition(definition = defText, example = exText))
                         }
@@ -792,15 +1101,20 @@ class DictionaryService(
                     if (defs.size >= 2) break
                     val dObj = defsArr.optJSONObject(d) ?: continue
                     val rawHtml = dObj.optString("definition", "")
-                    val cleanText = Jsoup.parse(rawHtml).text().replace(Regex("\\s+"), " ").trim()
-                    if (cleanText.length < 4) continue
+                    // Strip embedded usage examples, quotations, and citation lists from definition HTML!
+                    val doc = Jsoup.parseBodyFragment(rawHtml)
+                    doc.select("dl, ul, ol, .h-usage-example, .e-example, .citation, .nyms").remove()
+                    val cleanText = doc.text().replace(Regex("\\s+"), " ").trim()
+                    if (isStubOrQuoteDefinition(cleanText)) continue
 
                     val examplesArr = dObj.optJSONArray("examples")
                     val exampleText = examplesArr?.optString(0)?.let { exHtml ->
-                        Jsoup.parse(exHtml).text().replace(Regex("\\s+"), " ").trim()
-                    }?.takeIf { it.length in 6..180 }
+                        Jsoup.parseBodyFragment(exHtml).text().replace(Regex("\\s+"), " ").trim()
+                    }?.takeIf { it.length in 8..130 && !CITATION_YEAR_REGEX.containsMatchIn(it) }
 
-                    defs.add(DictionaryDefinition(definition = cleanText, example = exampleText))
+                    if (defs.none { it.definition.equals(cleanText, ignoreCase = true) }) {
+                        defs.add(DictionaryDefinition(definition = cleanText, example = exampleText))
+                    }
                 }
                 if (defs.isNotEmpty()) {
                     meanings.add(DictionaryMeaning(partOfSpeech = pos, definitions = defs))
@@ -870,7 +1184,7 @@ class DictionaryService(
             for (j in 0 until dArr.length()) {
                 val dObj = dArr.optJSONObject(j) ?: continue
                 val def = dObj.optString("d", "")
-                if (def.isBlank()) continue
+                if (isStubOrQuoteDefinition(def)) continue
                 val ex = dObj.optString("e", "").takeIf { it.isNotBlank() }
                 defs.add(DictionaryDefinition(def, ex))
             }
@@ -887,9 +1201,25 @@ class DictionaryService(
     }
 
     companion object {
+        private const val CACHE_SCHEMA_VERSION = 2
         private const val MAX_CACHE_ENTRIES = 300
         private const val MAX_RESPONSE_BYTES = 256 * 1024
-        private const val USER_AGENT = "Folio/13.0 (Android News Reader; Dictionary & Web Lookup)"
+        private const val USER_AGENT = "Folio/13.1 (Android News Reader; Dictionary & Web Lookup)"
+
+        private val FORM_OF_STUB_REGEX = Regex(
+            "^(\\(.*?\\)\\s*)?(plural|simple past|past tense|past participle|present participle|gerund|" +
+                "third-person singular|second-person singular|first-person|comparative|superlative|" +
+                "inflection|alternative spelling|alternative form|archaic form|obsolete spelling|" +
+                "obsolete form|dated form|misspelling|eye dialect|clipping|contraction|" +
+                "diminutive|feminine|masculine|synonym|short) (form |tense |and past participle |and gerund |simple present indicative )?of\\b"
+        )
+        private val FORM_OF_BASE_REGEX = Regex(
+            "(?:plural|simple past|past tense|past participle|present participle|gerund|" +
+                "third-person singular(?: simple present indicative)?|comparative(?: form)?|" +
+                "superlative(?: form)?|inflection|alternative spelling|alternative form) of ([A-Za-z][A-Za-z'\\-]{1,35})",
+            RegexOption.IGNORE_CASE
+        )
+        private val CITATION_YEAR_REGEX = Regex("\\b(1[5-9]\\d{2}|20[0-2]\\d),\\s+[A-Z]")
 
         fun fastDictionaryOkHttpClient(): OkHttpClient = RssNetworkService.defaultOkHttpClient()
             .newBuilder()

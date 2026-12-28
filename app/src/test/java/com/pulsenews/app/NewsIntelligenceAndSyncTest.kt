@@ -410,4 +410,81 @@ class NewsIntelligenceAndSyncTest {
         val searchUrl = com.pulsenews.app.data.remote.DictionaryService.buildWebSearchUrl("MCX")
         assertEquals("https://www.google.com/search?q=MCX", searchUrl)
     }
+
+    @Test
+    fun dictionaryStripsStubsAndQuotesAndWebLookupRejectsUnrelatedArticles() {
+        val service = com.pulsenews.app.data.remote.DictionaryService()
+
+        // 1. Wiktionary grammar-only stubs MUST be rejected and base word extracted
+        val stubWiktJson = """
+            {
+              "en": [
+                {
+                  "partOfSpeech": "Verb",
+                  "definitions": [
+                    { "definition": "<span>simple past and past participle of <a>surge</a></span>" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(null, service.parseWiktionaryJson(stubWiktJson, "surged"))
+        assertTrue(service.isStubOrQuoteDefinition("simple past and past participle of surge"))
+        assertEquals("surge", service.extractFormOfBaseWord("simple past and past participle of surge"))
+        assertEquals("market", service.extractFormOfBaseWord("plural of market"))
+
+        // 2. Wiktionary embedded quotation sentences inside <dl><dd> MUST be stripped so only real meaning remains
+        val quotedWiktJson = """
+            {
+              "en": [
+                {
+                  "partOfSpeech": "Noun",
+                  "definitions": [
+                    {
+                      "definition": "A sudden, rapid upward movement.<dl><dd>The market saw a sharp surge yesterday.</dd></dl>"
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val cleanEntry = service.parseWiktionaryJson(quotedWiktJson, "surge")
+        assertNotNull(cleanEntry)
+        assertEquals("A sudden, rapid upward movement.", cleanEntry!!.meanings.first().definitions.first().definition)
+
+        // 3. Title-Case headline words MUST default to Dictionary (not Web Lookup) and extract adjacent words
+        val titleCaseHeadline = "Gold Futures Rally As Inflation Drops"
+        val rallySpan = com.pulsenews.app.data.remote.WordLookupHelper.extractWordSpanAtOffset(
+            titleCaseHeadline,
+            titleCaseHeadline.indexOf("Rally") + 2
+        )
+        assertNotNull(rallySpan)
+        assertEquals("Rally", rallySpan!!.word)
+        assertTrue(!rallySpan.preferWebLookup)
+        assertEquals("Futures", rallySpan.prevWord)
+        assertEquals("As", rallySpan.nextWord)
+
+        // 4. Web Lookup MUST pick exact topic and NEVER let context keywords hijack to unrelated articles
+        val inflationContext = com.pulsenews.app.data.remote.WordLookupHelper.extractContextKeywords(
+            "2024 Indian general election voters worried about rising inflation and food prices",
+            "inflation"
+        )
+        val hijackSearchJson = """
+            {
+              "query": {
+                "search": [
+                  {
+                    "title": "2024 Indian general election",
+                    "snippet": "Voters in the 2024 Indian general election cited inflation and food prices."
+                  },
+                  {
+                    "title": "Inflation",
+                    "snippet": "In economics, inflation is a general increase in the prices of goods and services."
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals("Inflation", service.pickBestWikipediaTitleFromSearchJson(hijackSearchJson, "inflation", inflationContext))
+    }
 }

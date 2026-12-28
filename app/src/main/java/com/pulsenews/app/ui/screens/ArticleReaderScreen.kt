@@ -49,9 +49,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -62,9 +62,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -115,6 +119,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -126,12 +131,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -201,9 +208,11 @@ fun ArticleReaderScreen(
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // Press-and-Hold Floating Popover state (Dictionary + Context-Aware Internet Lookup)
+    // Press-and-Hold Floating Popover state (Dictionary + Exact/Context Web Lookup + Editable Phrase)
     var lookupWord by remember { mutableStateOf<String?>(null) }
     var lookupContext by remember { mutableStateOf("") }
+    var lookupPrevWord by remember { mutableStateOf<String?>(null) }
+    var lookupNextWord by remember { mutableStateOf<String?>(null) }
     var lookupTab by remember { mutableStateOf(WordLookupTab.DICTIONARY) }
     var userPickedTab by remember { mutableStateOf(false) }
     var activeWordHighlight by remember { mutableStateOf<ActiveWordHighlight?>(null) }
@@ -225,16 +234,25 @@ fun ArticleReaderScreen(
         word: String,
         contextSnippet: String = "",
         preferWeb: Boolean = false,
+        prevWord: String? = null,
+        nextWord: String? = null,
         highlight: ActiveWordHighlight? = null,
-        anchor: WordAnchorRect? = activeWordAnchor
+        anchor: WordAnchorRect? = activeWordAnchor,
+        keepCurrentTab: Boolean = false
     ) {
+        val cleanQuery = word.trim().replace(Regex("\\s+"), " ")
+        if (cleanQuery.length < 2) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         activeWordHighlight = highlight
         activeWordAnchor = anchor
         lookupContext = contextSnippet
-        userPickedTab = false
-        lookupTab = if (preferWeb) WordLookupTab.WEB else WordLookupTab.DICTIONARY
-        lookupWord = word
+        lookupPrevWord = prevWord
+        lookupNextWord = nextWord
+        if (!keepCurrentTab) {
+            userPickedTab = false
+            lookupTab = if (preferWeb || cleanQuery.contains(' ')) WordLookupTab.WEB else WordLookupTab.DICTIONARY
+        }
+        lookupWord = cleanQuery
         lookupNonce++
     }
 
@@ -242,7 +260,7 @@ fun ArticleReaderScreen(
         dismissWordPopover()
     }
 
-    // Run Dictionary & Context-Aware Web Lookup independently so whichever resolves first paints immediately!
+    // Run Dictionary & Web Lookup independently so whichever resolves first paints immediately!
     LaunchedEffect(lookupWord, lookupNonce) {
         val target = lookupWord
         if (target.isNullOrBlank()) {
@@ -279,6 +297,7 @@ fun ArticleReaderScreen(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(article?.id, article?.fullContentFetched) {
         if (article != null && !article.fullContentFetched) {
@@ -451,6 +470,8 @@ fun ArticleReaderScreen(
                             word = span.word,
                             contextSnippet = "${article.title} ${article.summary}",
                             preferWeb = span.preferWebLookup,
+                            prevWord = span.prevWord,
+                            nextWord = span.nextWord,
                             highlight = ActiveWordHighlight("headline", span.start, span.end),
                             anchor = anchor
                         )
@@ -637,6 +658,8 @@ fun ArticleReaderScreen(
                                                         word = span.word,
                                                         contextSnippet = "${article.title} $bullet",
                                                         preferWeb = span.preferWebLookup,
+                                                        prevWord = span.prevWord,
+                                                        nextWord = span.nextWord,
                                                         highlight = ActiveWordHighlight("tldr_$bullet", span.start, span.end),
                                                         anchor = anchor
                                                     )
@@ -688,6 +711,8 @@ fun ArticleReaderScreen(
                                         word = span.word,
                                         contextSnippet = "${article.title} $headingText",
                                         preferWeb = span.preferWebLookup,
+                                        prevWord = span.prevWord,
+                                        nextWord = span.nextWord,
                                         highlight = ActiveWordHighlight(blockKey, span.start, span.end),
                                         anchor = anchor
                                     )
@@ -739,6 +764,8 @@ fun ArticleReaderScreen(
                                                 word = span.word,
                                                 contextSnippet = "${article.title} $cleanQuote",
                                                 preferWeb = span.preferWebLookup,
+                                                prevWord = span.prevWord,
+                                                nextWord = span.nextWord,
                                                 highlight = ActiveWordHighlight(blockKey, span.start, span.end),
                                                 anchor = anchor
                                             )
@@ -765,6 +792,8 @@ fun ArticleReaderScreen(
                                         word = span.word,
                                         contextSnippet = "${article.title} $block",
                                         preferWeb = span.preferWebLookup,
+                                        prevWord = span.prevWord,
+                                        nextWord = span.nextWord,
                                         highlight = ActiveWordHighlight(blockKey, span.start, span.end),
                                         anchor = anchor
                                     )
@@ -1107,10 +1136,12 @@ fun ArticleReaderScreen(
         // Floating Anchored Word Lookup Popover (pops right out of the pressed word, no bottom sheet)
         AnchoredWordLookupPopover(
             word = lookupWord,
+            prevWord = lookupPrevWord,
+            nextWord = lookupNextWord,
             anchor = activeWordAnchor,
             rootSize = rootSize,
             statusBarTop = statusBarTop,
-            navBarBottom = navBarBottom,
+            navBarBottom = maxOf(navBarBottom, imeBottom),
             activeTab = lookupTab,
             isLoadingDict = isLookingUpDict,
             isLoadingWeb = isLookingUpWeb,
@@ -1120,11 +1151,23 @@ fun ArticleReaderScreen(
                 userPickedTab = true
                 lookupTab = it
             },
+            onSubmitCustomQuery = { customQuery, preferWeb ->
+                triggerWordLookup(
+                    word = customQuery,
+                    contextSnippet = "", // Exact manual/expanded query: never let article context override it
+                    preferWeb = preferWeb,
+                    prevWord = lookupPrevWord,
+                    nextWord = lookupNextWord,
+                    highlight = activeWordHighlight,
+                    anchor = activeWordAnchor,
+                    keepCurrentTab = !preferWeb && !customQuery.contains(' ')
+                )
+            },
             onPronounce = { audioController.pronounceWord(it) },
             onLookupSynonym = { syn ->
                 triggerWordLookup(
                     word = syn,
-                    contextSnippet = lookupContext,
+                    contextSnippet = "",
                     preferWeb = false,
                     highlight = activeWordHighlight,
                     anchor = activeWordAnchor
@@ -1650,6 +1693,8 @@ private fun PopoverLoadingSkeleton(caption: String) {
 @Composable
 private fun AnchoredWordLookupPopover(
     word: String?,
+    prevWord: String?,
+    nextWord: String?,
     anchor: WordAnchorRect?,
     rootSize: IntSize,
     statusBarTop: Dp,
@@ -1660,6 +1705,7 @@ private fun AnchoredWordLookupPopover(
     dictResult: DictionaryLookupResult?,
     webResult: WebLookupResult?,
     onSelectTab: (WordLookupTab) -> Unit,
+    onSubmitCustomQuery: (String, Boolean) -> Unit,
     onPronounce: (String) -> Unit,
     onLookupSynonym: (String) -> Unit,
     onSearchWeb: (String) -> Unit,
@@ -1669,6 +1715,7 @@ private fun AnchoredWordLookupPopover(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var lastWord by remember { mutableStateOf("") }
     var lastAnchor by remember { mutableStateOf<WordAnchorRect?>(null) }
@@ -1684,6 +1731,16 @@ private fun AnchoredWordLookupPopover(
     val displayKeyWord = word ?: lastWord
     val effectiveAnchor = anchor ?: lastAnchor
 
+    // Purely local draft text state so typing/adding words is 100% glitch-free with zero cursor jumps
+    var draftQuery by remember(displayKeyWord) { mutableStateOf(displayKeyWord) }
+
+    fun submitQuery(raw: String, forceWeb: Boolean = false) {
+        val cleaned = raw.trim().replace(Regex("\\s+"), " ")
+        if (cleaned.length < 2) return
+        keyboardController?.hide()
+        onSubmitCustomQuery(cleaned, forceWeb || cleaned.contains(' '))
+    }
+
     val horizontalMarginPx = with(density) { 14.dp.toPx() }.roundToInt()
     val gapPx = with(density) { 10.dp.toPx() }.roundToInt()
     val topSafePx = with(density) { (statusBarTop + 12.dp).toPx() }.roundToInt()
@@ -1692,9 +1749,9 @@ private fun AnchoredWordLookupPopover(
 
     val maxWidthDp = with(density) {
         ((rootSize.width - horizontalMarginPx * 2).coerceAtLeast(240)).toDp()
-    }.coerceAtMost(332.dp)
+    }.coerceAtMost(336.dp)
     val cardWidthPx = with(density) { maxWidthDp.toPx() }
-    val preferredHeightPx = with(density) { 300.dp.toPx() }
+    val preferredHeightPx = with(density) { 330.dp.toPx() }
 
     // Lock above/below placement ONCE per anchor so the card NEVER flips sides while loading or switching tabs
     val placeBelow = remember(effectiveAnchor, rootSize.height, topSafePx, bottomSafePx) {
@@ -1771,7 +1828,10 @@ private fun AnchoredWordLookupPopover(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     enabled = isVisible,
-                    onClick = onDismiss
+                    onClick = {
+                        keyboardController?.hide()
+                        onDismiss()
+                    }
                 )
         )
 
@@ -1803,9 +1863,9 @@ private fun AnchoredWordLookupPopover(
                 }
                 WordLookupTab.WEB -> when {
                     !webEntry?.subtitle.isNullOrBlank() -> webEntry?.subtitle.orEmpty()
-                    isLoadingWeb -> "Searching web context…"
+                    isLoadingWeb -> "Searching web…"
                     webEntry != null -> webEntry.sourceLabel
-                    else -> "Internet Lookup"
+                    else -> "Web Lookup"
                 }
             }
 
@@ -1833,7 +1893,7 @@ private fun AnchoredWordLookupPopover(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     // Header: Smoothly crossfading Term Title + Subtitle + Pronounce + Close
                     Row(
@@ -1889,7 +1949,10 @@ private fun AnchoredWordLookupPopover(
                         }
 
                         Surface(
-                            onClick = onDismiss,
+                            onClick = {
+                                keyboardController?.hide()
+                                onDismiss()
+                            },
                             shape = CircleShape,
                             color = cs.surfaceContainerHighest,
                             contentColor = cs.onSurfaceVariant,
@@ -1901,6 +1964,127 @@ private fun AnchoredWordLookupPopover(
                                     contentDescription = "Close lookup",
                                     modifier = Modifier.size(16.dp)
                                 )
+                            }
+                        }
+                    }
+
+                    // Inline Editable Query Bar: add or refine words & look up immediately
+                    val isQueryEdited = draftQuery.trim().isNotBlank() &&
+                        !draftQuery.trim().equals(displayKeyWord.trim(), ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isQueryEdited) cs.primary.copy(alpha = 0.65f)
+                            else cs.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            BasicTextField(
+                                value = draftQuery,
+                                onValueChange = { draftQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = cs.onSurface,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(cs.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { submitQuery(draftQuery) }
+                                ),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (draftQuery.isEmpty()) {
+                                            Text(
+                                                text = "Add words to look up…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant.copy(alpha = 0.65f)
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                onClick = { submitQuery(draftQuery) },
+                                shape = CircleShape,
+                                color = if (isQueryEdited) cs.primary else cs.surfaceContainerHighest,
+                                contentColor = if (isQueryEdited) cs.onPrimary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = "Look up query",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 1-Tap Adjacent Context Word Chips: expand single word into a phrase (e.g. + rate / + Exchange)
+                    val queryLower = draftQuery.lowercase(Locale.ENGLISH)
+                    val canAddPrev = !prevWord.isNullOrBlank() &&
+                        !queryLower.contains(prevWord.lowercase(Locale.ENGLISH))
+                    val canAddNext = !nextWord.isNullOrBlank() &&
+                        !queryLower.contains(nextWord.lowercase(Locale.ENGLISH))
+                    if (canAddPrev || canAddNext) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (canAddPrev && prevWord != null) {
+                                Surface(
+                                    onClick = {
+                                        val expanded = "$prevWord ${draftQuery.trim()}".trim()
+                                        draftQuery = expanded
+                                        submitQuery(expanded, forceWeb = true)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = cs.surfaceContainerHighest,
+                                    contentColor = cs.onSurface
+                                ) {
+                                    Text(
+                                        text = "+ $prevWord",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (canAddNext && nextWord != null) {
+                                Surface(
+                                    onClick = {
+                                        val expanded = "${draftQuery.trim()} $nextWord".trim()
+                                        draftQuery = expanded
+                                        submitQuery(expanded, forceWeb = true)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = cs.surfaceContainerHighest,
+                                    contentColor = cs.onSurface
+                                ) {
+                                    Text(
+                                        text = "+ $nextWord",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1950,7 +2134,7 @@ private fun AnchoredWordLookupPopover(
                             when (activeTab) {
                                 WordLookupTab.DICTIONARY -> {
                                     if (isLoadingDict) {
-                                        PopoverLoadingSkeleton("Looking up “$displayKeyWord”…")
+                                        PopoverLoadingSkeleton("Finding meaning of “$displayKeyWord”…")
                                     } else {
                                         when (dictResult) {
                                             is DictionaryLookupResult.Found -> {
@@ -1963,7 +2147,7 @@ private fun AnchoredWordLookupPopover(
                                                     ) {
                                                         Column(
                                                             modifier = Modifier.padding(10.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                                         ) {
                                                             Surface(
                                                                 shape = RoundedCornerShape(50),
@@ -1985,23 +2169,23 @@ private fun AnchoredWordLookupPopover(
                                                                 ) {
                                                                     Text(
                                                                         text = "${idx + 1}.",
-                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        style = MaterialTheme.typography.bodyMedium,
                                                                         fontWeight = FontWeight.Bold,
                                                                         color = cs.primary
                                                                     )
-                                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                                         Text(
                                                                             text = def.definition,
-                                                                            style = MaterialTheme.typography.bodySmall,
+                                                                            style = MaterialTheme.typography.bodyMedium,
                                                                             color = cs.onSurface
                                                                         )
                                                                         if (!def.example.isNullOrBlank()) {
                                                                             Text(
-                                                                                text = "“${def.example}”",
+                                                                                text = "e.g. “${def.example}”",
                                                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                                                     fontStyle = FontStyle.Italic
                                                                                 ),
-                                                                                color = cs.onSurfaceVariant
+                                                                                color = cs.onSurfaceVariant.copy(alpha = 0.82f)
                                                                             )
                                                                         }
                                                                     }
@@ -2168,7 +2352,7 @@ private fun AnchoredWordLookupPopover(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            onClick = { onSearchWeb(displayKeyWord) },
+                            onClick = { onSearchWeb(draftQuery.trim().ifBlank { displayKeyWord }) },
                             shape = RoundedCornerShape(50),
                             color = cs.secondaryContainer,
                             contentColor = cs.onSecondaryContainer,
