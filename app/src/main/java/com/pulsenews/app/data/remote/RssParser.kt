@@ -52,6 +52,12 @@ object RssParser {
         val trimmed = xml.trim()
         if (trimmed.isEmpty()) return null
 
+        // Open standard: JSON Feed 1.0 / 1.1 (https://jsonfeed.org/version/1.1)
+        if (trimmed.startsWith("{")) {
+            val jsonFeed = parseJsonFeed(trimmed, feedUrl)
+            if (jsonFeed != null) return jsonFeed
+        }
+
         val doc = Jsoup.parse(trimmed, feedUrl, Parser.xmlParser())
 
         val isAtom = doc.selectFirst("feed") != null && doc.selectFirst("rss") == null
@@ -63,6 +69,79 @@ object RssParser {
             isRss || isRdf -> parseRss(doc, feedUrl)
             else -> null
         }
+    }
+
+    private fun parseJsonFeed(jsonText: String, feedUrl: String): ParsedFeed? {
+        return runCatching {
+            val root = org.json.JSONObject(jsonText)
+            val version = root.optString("version", "")
+            val items = root.optJSONArray("items") ?: return null
+            if (!version.contains("jsonfeed.org", ignoreCase = true) && items.length() == 0) {
+                return null
+            }
+            val title = cleanPlainText(root.optString("title", "")).ifBlank { hostLabel(feedUrl) }
+            val description = cleanPlainText(root.optString("description", ""))
+            val siteUrl = root.optString("home_page_url", "").ifBlank { extractOrigin(feedUrl) }
+            val iconUrl = root.optString("icon", "").ifBlank {
+                root.optString("favicon", "").ifBlank { faviconUrl(siteUrl.ifBlank { feedUrl }).orEmpty() }
+            }.takeIf { it.isNotBlank() }
+
+            val articles = mutableListOf<ParsedArticle>()
+            for (i in 0 until items.length()) {
+                val obj = items.optJSONObject(i) ?: continue
+                val itemTitle = cleanPlainText(obj.optString("title", ""))
+                val itemUrl = resolveUrl(siteUrl.ifBlank { feedUrl }, obj.optString("url", obj.optString("external_url", "")))
+                if (itemTitle.isBlank() && itemUrl.isBlank()) continue
+
+                val contentHtml = obj.optString("content_html", "")
+                val contentTextRaw = obj.optString("content_text", "")
+                val summaryRaw = obj.optString("summary", "")
+
+                val bodyText = when {
+                    contentHtml.isNotBlank() -> extractReadableParagraphs(contentHtml)
+                    contentTextRaw.isNotBlank() -> contentTextRaw.trim()
+                    summaryRaw.isNotBlank() -> cleanPlainText(summaryRaw)
+                    else -> ""
+                }
+                val summary = when {
+                    summaryRaw.isNotBlank() -> buildSummary(cleanPlainText(summaryRaw))
+                    bodyText.isNotBlank() -> buildSummary(bodyText)
+                    else -> itemTitle
+                }
+                val image = obj.optString("image", "").ifBlank {
+                    obj.optString("banner_image", "")
+                }.takeIf { it.isNotBlank() }?.let { resolveUrl(siteUrl.ifBlank { feedUrl }, it) }
+
+                val author = obj.optJSONArray("authors")?.optJSONObject(0)?.optString("name", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: obj.optJSONObject("author")?.optString("name", "")?.takeIf { it.isNotBlank() }
+
+                val publishedStr = obj.optString("date_published", obj.optString("date_modified", ""))
+                val publishedAt = parseDateMillis(publishedStr)
+                val guid = obj.optString("id", "").ifBlank { itemUrl.ifBlank { "$feedUrl#$itemTitle" } }
+
+                articles.add(
+                    ParsedArticle(
+                        guid = guid,
+                        title = itemTitle.ifBlank { summary.take(90) },
+                        link = itemUrl,
+                        summary = summary,
+                        contentText = bodyText.ifBlank { summary },
+                        author = author,
+                        imageUrl = image,
+                        publishedAt = publishedAt,
+                        readTimeMinutes = estimateReadTimeMinutes(bodyText.ifBlank { summary })
+                    )
+                )
+            }
+            ParsedFeed(
+                title = title,
+                description = description,
+                siteUrl = siteUrl,
+                iconUrl = iconUrl,
+                articles = articles
+            )
+        }.getOrNull()
     }
 
     private fun parseRss(doc: Document, feedUrl: String): ParsedFeed {
@@ -216,7 +295,7 @@ object RssParser {
     fun discoverFeedLinksFromHtml(html: String, pageUrl: String): List<Pair<String, String>> {
         val doc = Jsoup.parse(html, pageUrl)
         val links = doc.select(
-            "link[rel~=alternate][type*=rss], link[rel~=alternate][type*=atom], link[rel~=alternate][type*=xml]"
+            "link[rel~=alternate][type*=rss], link[rel~=alternate][type*=atom], link[rel~=alternate][type*=xml], link[rel~=alternate][type*=json]"
         )
         val results = mutableListOf<Pair<String, String>>()
         val seen = mutableSetOf<String>()

@@ -14,6 +14,7 @@ import com.pulsenews.app.domain.engine.DigestItem
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
 import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.ArticleHighlight
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedLayoutMode
@@ -22,6 +23,7 @@ import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
 import com.pulsenews.app.domain.model.NewsRegion
+import com.pulsenews.app.domain.model.ReadingStats
 import com.pulsenews.app.domain.model.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,9 +95,11 @@ data class PulseUiState(
     val followedTopics: Set<String> = emptySet(),
     val mutedKeywords: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
-    // Reading Lists
+    // Reading Lists, Highlights & Habits
     val customReadingLists: List<String> = emptyList(),
     val selectedReadingListFilter: String = "All",
+    val highlights: List<ArticleHighlight> = emptyList(),
+    val readingStats: ReadingStats = ReadingStats(),
     // Live Market & Bullion Ticker
     val marketWatchlist: List<MarketWatchItem> = MarketDataService.defaultWatchlist,
     val marketQuotes: Map<String, MarketQuote> = emptyMap(),
@@ -193,6 +197,8 @@ class PulseViewModel(
     private val initialPrefs = repository.loadPreferences()
     private val initialWatchlist = repository.loadMarketWatchlist()
     private val initialQuotes = repository.loadCachedMarketQuotes()
+    private val initialHighlights = repository.loadHighlights()
+    private val initialReadingStats = repository.loadReadingStats()
 
     private val localState = MutableStateFlow(
         PulseUiState(
@@ -215,6 +221,8 @@ class PulseViewModel(
             mutedKeywords = initialPrefs.mutedKeywords,
             customReadingLists = initialPrefs.customReadingLists,
             recentSearches = initialPrefs.recentSearches,
+            highlights = initialHighlights,
+            readingStats = initialReadingStats,
             marketWatchlist = initialWatchlist,
             marketQuotes = initialQuotes,
             selectedCity = initialPrefs.selectedCity,
@@ -679,7 +687,26 @@ class PulseViewModel(
     }
 
     fun markArticleRead(articleId: Long) {
-        viewModelScope.launch { repository.markRead(articleId) }
+        viewModelScope.launch {
+            val target = uiState.value.articles.firstOrNull { it.id == articleId }
+            val wasUnread = target == null || !target.isRead
+            repository.markRead(articleId)
+            if (wasUnread) {
+                val stats = repository.recordStoryRead(target?.readTimeMinutes ?: 2)
+                localState.update { it.copy(readingStats = stats) }
+            }
+        }
+    }
+
+    fun saveHighlight(article: ArticleEntity, quoteText: String) {
+        val updated = repository.addHighlight(article, quoteText)
+        localState.update { it.copy(highlights = updated) }
+        showMessage("Saved highlight to Saved → Highlights")
+    }
+
+    fun removeHighlight(id: String) {
+        val updated = repository.removeHighlight(id)
+        localState.update { it.copy(highlights = updated) }
     }
 
     fun markAllRead() {

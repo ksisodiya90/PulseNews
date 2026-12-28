@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -126,6 +127,7 @@ fun ArticleReaderScreen(
     onBack: () -> Unit,
     onToggleBookmark: (Long) -> Unit,
     onSaveToReadingList: (articleId: Long, listName: String) -> Unit,
+    onSaveHighlight: (article: ArticleEntity, quoteText: String) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onUseSerifChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -421,11 +423,77 @@ fun ArticleReaderScreen(
                     }
                 }
 
+                // Particle-style 100% On-Device 3-Point Key Takeaways (TL;DR)
+                val keyTakeaways = remember(article.id, article.fullContentText, article.summary) {
+                    NewsIntelligenceEngine.extractKeyTakeaways(article, maxBullets = 3)
+                }
+                var showTakeaways by remember(article.id) { mutableStateOf(true) }
+                if (keyTakeaways.size >= 2) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bouncyClickable(pressedScale = 0.98f) { showTakeaways = !showTakeaways },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "KEY TAKEAWAYS · ${keyTakeaways.size}-POINT TL;DR",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = if (showTakeaways) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                                )
+                            }
+                            AnimatedVisibility(visible = showTakeaways) {
+                                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    keyTakeaways.forEach { bullet ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Text(
+                                                text = "•",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Black,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = bullet,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = bodyFamily,
+                                                    lineHeight = 19.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                // Subtle hint for clean quote sharing
+                // Subtle hint for Readwise-style highlights & clean quote sharing
                 Text(
-                    text = "Tip: Long-press any paragraph to share a clean quote without tracking links",
+                    text = "Tip: Long-press any paragraph to save a highlight or share a clean quote",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
@@ -1057,17 +1125,34 @@ fun ArticleReaderScreen(
                     Switch(checked = includeCleanLink, onCheckedChange = { includeCleanLink = it })
                 }
 
-                Button(
-                    onClick = {
-                        shareCleanText(context, article.title, formattedShare)
-                        quoteToShare = null
-                    },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Share Quote Excerpt")
+                    FilledTonalButton(
+                        onClick = {
+                            onSaveHighlight(article, excerpt)
+                            quoteToShare = null
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Highlight", maxLines = 1)
+                    }
+                    Button(
+                        onClick = {
+                            shareCleanText(context, article.title, formattedShare)
+                            quoteToShare = null
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share Quote", maxLines = 1)
+                    }
                 }
             }
         }

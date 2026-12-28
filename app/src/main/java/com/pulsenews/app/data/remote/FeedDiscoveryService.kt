@@ -593,7 +593,7 @@ class FeedDiscoveryService(
 
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "Folio/9.0 (Android RSS Reader)")
+                .header("User-Agent", "Folio/11.0 (Android RSS/Atom/JSON Feed Reader)")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -658,7 +658,7 @@ class FeedDiscoveryService(
             if (!UrlSecurity.isSafeNetworkTarget(normalized)) return emptyList()
             val request = Request.Builder()
                 .url(normalized)
-                .header("User-Agent", "Folio/9.0 (Android RSS Reader)")
+                .header("User-Agent", "Folio/11.0 (Android RSS/Atom/JSON Feed Reader)")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
@@ -685,7 +685,7 @@ class FeedDiscoveryService(
                         title = title,
                         feedUrl = href,
                         siteUrl = finalUrl,
-                        description = "Auto-discovered RSS/Atom feed from ${RssParser.hostLabel(finalUrl)}",
+                        description = "Auto-discovered RSS/Atom/JSON feed from ${RssParser.hostLabel(finalUrl)}",
                         category = "Discovered",
                         region = inferRegionFromUrl(href),
                         iconUrl = RssParser.faviconUrl(finalUrl),

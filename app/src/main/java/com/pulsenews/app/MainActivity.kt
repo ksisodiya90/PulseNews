@@ -1,5 +1,6 @@
 package com.pulsenews.app
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
@@ -8,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pulsenews.app.ui.PulseNewsApp
@@ -16,9 +19,14 @@ import com.pulsenews.app.ui.viewmodel.PulseViewModel
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+
+    private var pendingLaunchRoute = mutableStateOf<String?>(null)
+    private var pendingLaunchArticleId = mutableLongStateOf(-1L)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeLaunchIntent(intent)
 
         val maxRefreshHz = detectMaxSupportedRefreshRateHz()
         val app = application as PulseNewsApplication
@@ -41,8 +49,33 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.themeMode,
                 colorPalette = uiState.colorPalette
             ) {
-                PulseNewsApp(viewModel = vm)
+                PulseNewsApp(
+                    viewModel = vm,
+                    externalLaunchRoute = pendingLaunchRoute.value,
+                    externalArticleId = pendingLaunchArticleId.longValue.takeIf { it > 0L },
+                    onExternalLaunchConsumed = {
+                        pendingLaunchRoute.value = null
+                        pendingLaunchArticleId.longValue = -1L
+                    }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeLaunchIntent(intent)
+    }
+
+    private fun consumeLaunchIntent(intent: Intent?) {
+        val route = intent?.getStringExtra(EXTRA_START_ROUTE)
+        if (!route.isNullOrBlank()) {
+            pendingLaunchRoute.value = route
+        }
+        val articleId = intent?.getLongExtra(EXTRA_ARTICLE_ID, -1L) ?: -1L
+        if (articleId > 0L) {
+            pendingLaunchArticleId.longValue = articleId
         }
     }
 
@@ -82,5 +115,10 @@ class MainActivity : ComponentActivity() {
             params.preferredRefreshRate = 0f
         }
         window.attributes = params
+    }
+
+    companion object {
+        const val EXTRA_START_ROUTE = "extra_start_route"
+        const val EXTRA_ARTICLE_ID = "extra_article_id"
     }
 }

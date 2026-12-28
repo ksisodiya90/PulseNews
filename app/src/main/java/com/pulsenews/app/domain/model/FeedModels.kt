@@ -117,5 +117,27 @@ data class FeedHealthReport(
 data class FeedFetchResult(
     val resolvedFeedUrl: String,
     val parsedFeed: ParsedFeed?,
-    val healthReport: FeedHealthReport
+    val healthReport: FeedHealthReport,
+    val notModified: Boolean = false,
+    val etag: String? = null,
+    val lastModified: String? = null
+)
+
+@androidx.compose.runtime.Immutable
+data class ArticleHighlight(
+    val id: String,
+    val articleId: Long,
+    val articleTitle: String,
+    val sourceTitle: String,
+    val articleUrl: String,
+    val quoteText: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@androidx.compose.runtime.Immutable
+data class ReadingStats(
+    val totalReadCount: Int = 0,
+    val totalMinutesRead: Int = 0,
+    val streakDays: Int = 0,
+    val lastReadDayKey: String = ""
 )

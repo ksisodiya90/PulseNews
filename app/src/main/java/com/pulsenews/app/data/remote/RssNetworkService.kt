@@ -19,7 +19,7 @@ class RssNetworkService(
 ) {
     companion object {
         private const val DEGRADED_LATENCY_MS = 3500L
-        private const val USER_AGENT = "Folio/9.0 (Android; Material3Expressive RSS Reader)"
+        private const val USER_AGENT = "Folio/11.0 (Android; Material3Expressive RSS/Atom/JSONFeed Reader)"
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -43,12 +43,14 @@ class RssNetworkService(
     }
 
     /**
-     * Fetches and parses an RSS/Atom feed. If [allowAutoDiscovery] is true and the URL points
-     * to an HTML webpage instead of XML, automatically locates embedded <link rel="alternate"> feeds.
+     * Fetches and parses an RSS 2.0, Atom 1.0, or JSON Feed 1.1 document with RFC 9110 Conditional GET
+     * (`If-None-Match` / `If-Modified-Since`) support for fast, bandwidth-saving refreshes.
      */
     suspend fun fetchFeed(
         rawUrl: String,
-        allowAutoDiscovery: Boolean = true
+        allowAutoDiscovery: Boolean = true,
+        ifNoneMatch: String? = null,
+        ifModifiedSince: String? = null
     ): FeedFetchResult = withContext(Dispatchers.IO) {
         val targetUrl = normalizeUrl(rawUrl)
         if (targetUrl.isBlank() || !UrlSecurity.isSafeNetworkTarget(targetUrl, allowLocalhostForTests)) {
@@ -68,16 +70,26 @@ class RssNetworkService(
 
         val startNanos = System.nanoTime()
         try {
-            val request = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(targetUrl)
                 .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8")
-                .build()
+                .header(
+                    "Accept",
+                    "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, text/html;q=0.8"
+                )
+            if (!ifNoneMatch.isNullOrBlank()) {
+                reqBuilder.header("If-None-Match", ifNoneMatch)
+            }
+            if (!ifModifiedSince.isNullOrBlank()) {
+                reqBuilder.header("If-Modified-Since", ifModifiedSince)
+            }
 
-            client.newCall(request).execute().use { response ->
+            client.newCall(reqBuilder.build()).execute().use { response ->
                 val latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
                 val code = response.code
                 val finalUrl = response.request.url.toString()
+                val respEtag = response.header("ETag")
+                val respLastModified = response.header("Last-Modified")
 
                 if (!UrlSecurity.isSafeNetworkTarget(finalUrl, allowLocalhostForTests)) {
                     return@withContext FeedFetchResult(
@@ -91,6 +103,25 @@ class RssNetworkService(
                             articleCount = 0,
                             errorMessage = "Redirect to private or unsafe address blocked"
                         )
+                    )
+                }
+
+                // RFC 9110 HTTP 304 Not Modified — feed unchanged, zero bytes parsed!
+                if (code == 304) {
+                    return@withContext FeedFetchResult(
+                        resolvedFeedUrl = finalUrl,
+                        parsedFeed = null,
+                        healthReport = FeedHealthReport(
+                            feedUrl = finalUrl,
+                            status = if (latencyMs > DEGRADED_LATENCY_MS) HealthStatus.DEGRADED else HealthStatus.HEALTHY,
+                            httpCode = 304,
+                            latencyMs = latencyMs,
+                            articleCount = -1,
+                            errorMessage = null
+                        ),
+                        notModified = true,
+                        etag = respEtag ?: ifNoneMatch,
+                        lastModified = respLastModified ?: ifModifiedSince
                     )
                 }
 
@@ -143,11 +174,14 @@ class RssNetworkService(
                             latencyMs = latencyMs,
                             articleCount = parsed.articles.size,
                             errorMessage = warning
-                        )
+                        ),
+                        notModified = false,
+                        etag = respEtag,
+                        lastModified = respLastModified
                     )
                 }
 
-                // Not a valid RSS/Atom document — try HTML <link rel="alternate"> auto-discovery once
+                // Not a valid RSS/Atom/JSON Feed document — try HTML <link rel="alternate"> auto-discovery once
                 if (allowAutoDiscovery) {
                     val discovered = RssParser.discoverFeedLinksFromHtml(bodyString, finalUrl)
                     val firstFeed = discovered.firstOrNull()
@@ -165,7 +199,7 @@ class RssNetworkService(
                         httpCode = code,
                         latencyMs = latencyMs,
                         articleCount = 0,
-                        errorMessage = "Not a valid RSS or Atom feed"
+                        errorMessage = "Not a valid RSS, Atom, or JSON Feed"
                     )
                 )
             }

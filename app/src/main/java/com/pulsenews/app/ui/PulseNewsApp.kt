@@ -1,6 +1,7 @@
 package com.pulsenews.app.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,12 @@ private const val ROUTE_SOURCES = "sources"
 private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
 @Composable
-fun PulseNewsApp(viewModel: PulseViewModel) {
+fun PulseNewsApp(
+    viewModel: PulseViewModel,
+    externalLaunchRoute: String? = null,
+    externalArticleId: Long? = null,
+    onExternalLaunchConsumed: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -261,6 +267,38 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         )
     }
 
+    // Predictive Back closes active headline search cleanly before navigating away
+    BackHandler(
+        enabled = currentRoute == ROUTE_TODAY &&
+            uiState.isArticleSearchActive &&
+            activeArticleTransform == null
+    ) {
+        viewModel.toggleArticleSearch(false)
+    }
+
+    // Deep-link handler for Home Screen Widget taps & Android Launcher App Shortcuts
+    LaunchedEffect(externalLaunchRoute, externalArticleId) {
+        if (externalLaunchRoute == null && externalArticleId == null) return@LaunchedEffect
+        when (externalLaunchRoute) {
+            ROUTE_FLIP -> navigateTopLevel(ROUTE_FLIP)
+            ROUTE_SAVED -> navigateTopLevel(ROUTE_SAVED)
+            ROUTE_SOURCES -> navController.navigate(ROUTE_SOURCES)
+            "digest" -> {
+                navigateTopLevel(ROUTE_TODAY)
+                showDailyDigestSheet = true
+            }
+        }
+        if (externalArticleId != null && externalArticleId > 0L) {
+            viewModel.markArticleRead(externalArticleId)
+            activeArticleTransform = ActiveArticleTransform(
+                articleId = externalArticleId,
+                fallbackRect = boundsRegistry.get(externalArticleId),
+                sourceCornerDp = 26f
+            )
+        }
+        onExternalLaunchConsumed()
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -361,6 +399,8 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             filteredArticles = uiState.filteredBookmarkedArticles,
                             availableReadingLists = uiState.availableReadingLists,
                             selectedReadingList = uiState.selectedReadingListFilter,
+                            highlights = uiState.highlights,
+                            readingStats = uiState.readingStats,
                             noImageMode = uiState.noImageMode,
                             dataSaverMode = uiState.dataSaverMode,
                             colorfulCards = uiState.colorfulCards,
@@ -369,6 +409,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onSelectReadingList = viewModel::selectReadingListFilter,
                             onSaveToReadingList = viewModel::saveArticleToReadingList,
                             onCreateReadingList = viewModel::createCustomReadingList,
+                            onRemoveHighlight = viewModel::removeHighlight,
                             onExportSyncSnapshot = { exportSyncLauncher.launch("Folio-Sync.json") },
                             onArticleClick = ::openArticleWithContainerTransform,
                             onToggleBookmark = viewModel::toggleBookmark,
@@ -564,6 +605,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                         onBack = onRequestClose,
                         onToggleBookmark = viewModel::toggleBookmark,
                         onSaveToReadingList = viewModel::saveArticleToReadingList,
+                        onSaveHighlight = viewModel::saveHighlight,
                         onFontScaleChange = viewModel::setReaderFontScale,
                         onUseSerifChange = viewModel::setReaderUseSerif
                     )

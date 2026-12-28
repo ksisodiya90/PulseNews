@@ -130,7 +130,7 @@ fun SourcesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "health_overview") {
+            item(key = "health_overview", contentType = "health_overview") {
                 HealthOverviewCard(
                     uiState = uiState,
                     onCheckAllHealth = onCheckAllHealth,
@@ -140,7 +140,7 @@ fun SourcesScreen(
             }
 
             // One-tap Curated Starter Packs
-            item(key = "starter_packs_section") {
+            item(key = "starter_packs_section", contentType = "starter_packs") {
                 StarterPacksCarousel(
                     subscribedUrls = uiState.subscribedFeedUrls,
                     subscribingPackIds = uiState.subscribingPackIds,
@@ -150,7 +150,7 @@ fun SourcesScreen(
 
             // Personalized Suggested Feeds Shelf (only unsubscribed high-signal feeds)
             if (suggestedFeeds.isNotEmpty()) {
-                item(key = "suggested_feeds_section") {
+                item(key = "suggested_feeds_section", contentType = "suggested_feeds") {
                     SuggestedFeedsShelf(
                         feeds = suggestedFeeds,
                         subscribingUrls = uiState.subscribingUrls,
@@ -161,7 +161,7 @@ fun SourcesScreen(
             }
 
             if (uiState.sources.isNotEmpty()) {
-                item(key = "health_filters") {
+                item(key = "health_filters", contentType = "health_filters") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -193,17 +193,17 @@ fun SourcesScreen(
             }
 
             if (uiState.sources.isEmpty()) {
-                item(key = "no_sources") {
+                item(key = "no_sources", contentType = "empty") {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.RssFeed,
                         title = "Add your first RSS source",
-                        subtitle = "Search thousands of publications or paste any custom RSS/Atom feed link.",
+                        subtitle = "Search thousands of publications or paste any custom RSS/Atom/JSON feed link.",
                         actionLabel = "Search Feeds",
                         onAction = onOpenSearchSheet
                     )
                 }
             } else if (uiState.filteredSources.isEmpty()) {
-                item(key = "no_filtered_sources") {
+                item(key = "no_filtered_sources", contentType = "empty") {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.HealthAndSafety,
                         title = "Nothing matches this health filter",
@@ -217,7 +217,11 @@ fun SourcesScreen(
                     )
                 }
             } else {
-                items(uiState.filteredSources, key = { it.id }) { source ->
+                items(
+                    items = uiState.filteredSources,
+                    key = { it.id },
+                    contentType = { "source_card" }
+                ) { source ->
                     Box(
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(220),

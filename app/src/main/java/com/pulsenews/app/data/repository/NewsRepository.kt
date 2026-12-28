@@ -14,6 +14,7 @@ import com.pulsenews.app.data.remote.RssNetworkService
 import com.pulsenews.app.data.remote.RssParser
 import com.pulsenews.app.data.sync.PulseSyncManager
 import com.pulsenews.app.domain.model.AppColorPalette
+import com.pulsenews.app.domain.model.ArticleHighlight
 import com.pulsenews.app.domain.model.DiscoveredFeed
 import com.pulsenews.app.domain.model.FeedFetchResult
 import com.pulsenews.app.domain.model.FeedHealthReport
@@ -23,7 +24,9 @@ import com.pulsenews.app.domain.model.HealthStatus
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
 import com.pulsenews.app.domain.model.NewsRegion
+import com.pulsenews.app.domain.model.ReadingStats
 import com.pulsenews.app.domain.model.ThemeMode
+import com.pulsenews.app.widget.FolioHeadlinesWidgetProvider
 import com.pulsenews.app.worker.FullArticleSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -410,15 +413,32 @@ class NewsRepository(
         }.awaitAll()
         val totalNew = newCounts.sum()
         if (loadPreferences().autoExtractEnabled) triggerBackgroundExtraction()
+        FolioHeadlinesWidgetProvider.requestUpdateAll(appContext)
         totalNew
     }
 
     private suspend fun refreshSingleSourceInternal(source: RssSourceEntity): Int {
-        val result = networkService.fetchFeed(source.feedUrl, allowAutoDiscovery = false)
+        val hasCached = articleDao.countForSource(source.id) > 0
+        val cachedEtag = if (hasCached) prefs.getString("etag_${source.id}", null) else null
+        val cachedLastMod = if (hasCached) prefs.getString("lastmod_${source.id}", null) else null
+
+        val result = networkService.fetchFeed(
+            rawUrl = source.feedUrl,
+            allowAutoDiscovery = false,
+            ifNoneMatch = cachedEtag,
+            ifModifiedSince = cachedLastMod
+        )
         val report = result.healthReport
         var insertedCount = 0
 
-        if (result.parsedFeed != null) {
+        if (result.etag != null || result.lastModified != null) {
+            prefs.edit().apply {
+                result.etag?.let { putString("etag_${source.id}", it) }
+                result.lastModified?.let { putString("lastmod_${source.id}", it) }
+            }.apply()
+        }
+
+        if (!result.notModified && result.parsedFeed != null) {
             val entities = result.parsedFeed.articles.take(35).map { parsed ->
                 // If the RSS feed already embeds a substantial article body (> 1200 chars), mark as fetched
                 val alreadyRich = parsed.contentText.length >= 1200
@@ -824,6 +844,111 @@ class NewsRepository(
         addedSources to restoredBookmarks
     }
 
+    // --- Saved Highlights & Reading Habits / Streak ---
+
+    fun loadHighlights(): List<ArticleHighlight> {
+        val raw = prefs.getString(KEY_HIGHLIGHTS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val quote = obj.optString("quote", "").trim()
+                    if (quote.isBlank()) continue
+                    add(
+                        ArticleHighlight(
+                            id = obj.optString("id", "${i}_${quote.hashCode()}"),
+                            articleId = obj.optLong("articleId", 0L),
+                            articleTitle = obj.optString("articleTitle", ""),
+                            sourceTitle = obj.optString("sourceTitle", ""),
+                            articleUrl = obj.optString("articleUrl", ""),
+                            quoteText = quote,
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun addHighlight(article: ArticleEntity, quoteText: String): List<ArticleHighlight> {
+        val clean = quoteText.trim()
+        if (clean.length < 12) return loadHighlights()
+        val current = loadHighlights()
+        if (current.any { it.quoteText.equals(clean, ignoreCase = true) && it.articleId == article.id }) {
+            return current
+        }
+        val entry = ArticleHighlight(
+            id = "${article.id}_${System.currentTimeMillis()}",
+            articleId = article.id,
+            articleTitle = article.title,
+            sourceTitle = article.sourceTitle,
+            articleUrl = article.link,
+            quoteText = clean,
+            createdAt = System.currentTimeMillis()
+        )
+        val updated = (listOf(entry) + current).take(120)
+        persistHighlights(updated)
+        return updated
+    }
+
+    fun removeHighlight(id: String): List<ArticleHighlight> {
+        val updated = loadHighlights().filterNot { it.id == id }
+        persistHighlights(updated)
+        return updated
+    }
+
+    private fun persistHighlights(list: List<ArticleHighlight>) {
+        val arr = JSONArray()
+        list.forEach { item ->
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("id", item.id)
+                    put("articleId", item.articleId)
+                    put("articleTitle", item.articleTitle)
+                    put("sourceTitle", item.sourceTitle)
+                    put("articleUrl", item.articleUrl)
+                    put("quote", item.quoteText)
+                    put("createdAt", item.createdAt)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_HIGHLIGHTS, arr.toString()).apply()
+    }
+
+    fun loadReadingStats(): ReadingStats {
+        return ReadingStats(
+            totalReadCount = prefs.getInt(KEY_STATS_TOTAL_READ, 0),
+            totalMinutesRead = prefs.getInt(KEY_STATS_TOTAL_MINS, 0),
+            streakDays = prefs.getInt(KEY_STATS_STREAK, 0),
+            lastReadDayKey = prefs.getString(KEY_STATS_LAST_DAY, "") ?: ""
+        )
+    }
+
+    fun recordStoryRead(readTimeMinutes: Int): ReadingStats {
+        val current = loadReadingStats()
+        val today = java.time.LocalDate.now()
+        val todayKey = today.toString()
+        val newStreak = when {
+            current.lastReadDayKey == todayKey -> current.streakDays.coerceAtLeast(1)
+            current.lastReadDayKey == today.minusDays(1).toString() -> current.streakDays + 1
+            else -> 1
+        }
+        val updated = ReadingStats(
+            totalReadCount = current.totalReadCount + 1,
+            totalMinutesRead = current.totalMinutesRead + readTimeMinutes.coerceIn(1, 30),
+            streakDays = newStreak,
+            lastReadDayKey = todayKey
+        )
+        prefs.edit()
+            .putInt(KEY_STATS_TOTAL_READ, updated.totalReadCount)
+            .putInt(KEY_STATS_TOTAL_MINS, updated.totalMinutesRead)
+            .putInt(KEY_STATS_STREAK, updated.streakDays)
+            .putString(KEY_STATS_LAST_DAY, updated.lastReadDayKey)
+            .apply()
+        return updated
+    }
+
     companion object {
         private const val KEY_SEEDED_V2 = "starter_sources_seeded_v2"
         private const val KEY_THEME_MODE = "pref_theme_mode"
@@ -850,5 +975,10 @@ class NewsRepository(
         private const val KEY_MUTED_KEYWORDS = "pref_muted_keywords"
         private const val KEY_CUSTOM_READING_LISTS = "pref_custom_reading_lists"
         private const val KEY_RECENT_SEARCHES = "pref_recent_searches"
+        private const val KEY_HIGHLIGHTS = "pref_saved_highlights_v1"
+        private const val KEY_STATS_TOTAL_READ = "pref_stats_total_read"
+        private const val KEY_STATS_TOTAL_MINS = "pref_stats_total_mins"
+        private const val KEY_STATS_STREAK = "pref_stats_streak_days"
+        private const val KEY_STATS_LAST_DAY = "pref_stats_last_day"
     }
 }

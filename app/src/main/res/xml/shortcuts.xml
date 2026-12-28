@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_flip"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_flip_short"
+        android:shortcutLongLabel="@string/shortcut_flip_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.pulsenews.app"
+            android:targetClass="com.pulsenews.app.MainActivity">
+            <extra android:name="extra_start_route" android:value="flip" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_digest"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_digest_short"
+        android:shortcutLongLabel="@string/shortcut_digest_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.pulsenews.app"
+            android:targetClass="com.pulsenews.app.MainActivity">
+            <extra android:name="extra_start_route" android:value="digest" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_saved"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_saved_short"
+        android:shortcutLongLabel="@string/shortcut_saved_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.pulsenews.app"
+            android:targetClass="com.pulsenews.app.MainActivity">
+            <extra android:name="extra_start_route" android:value="saved" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_sources"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_sources_short"
+        android:shortcutLongLabel="@string/shortcut_sources_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.pulsenews.app"
+            android:targetClass="com.pulsenews.app.MainActivity">
+            <extra android:name="extra_start_route" android:value="sources" />
+        </intent>
+    </shortcut>
+</shortcuts>

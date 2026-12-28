@@ -222,4 +222,37 @@ class NewsIntelligenceAndSyncTest {
         val mattePastels = com.pulsenews.app.domain.model.AppColorPalette.entries.filter { it.isMattePastel }
         assertEquals(5, mattePastels.size)
     }
+
+    @Test
+    fun jsonFeed11ParsesCleanlyAndExtractsThreePointTakeaways() {
+        val jsonFeed = """
+            {
+              "version": "https://jsonfeed.org/version/1.1",
+              "title": "Indie Tech Dispatch",
+              "home_page_url": "https://indietech.example.com/",
+              "items": [
+                {
+                  "id": "post-42",
+                  "url": "https://indietech.example.com/posts/42",
+                  "title": "Battery Density Reaches 450 Wh/kg Milestone",
+                  "content_text": "Solid-state battery prototypes have crossed 450 Wh/kg in independent lab testing across 1,000 cycles. Automakers expect pilot production lines to begin shipping packs in late 2027. Charging times fell by 42 percent compared to conventional lithium-ion cells. Analysts note manufacturing yields remain the key hurdle before mass-market rollout.",
+                  "date_published": "2026-12-28T06:00:00Z",
+                  "authors": [{"name": "A. Sharma"}]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = com.pulsenews.app.data.remote.RssParser.parse(jsonFeed, "https://indietech.example.com/feed.json")
+        assertNotNull(parsed)
+        assertEquals("Indie Tech Dispatch", parsed!!.title)
+        assertEquals(1, parsed.articles.size)
+        assertEquals("A. Sharma", parsed.articles[0].author)
+
+        val art = sampleArticle(101L, 1L, "Indie Tech Dispatch", parsed.articles[0].title).copy(
+            contentText = parsed.articles[0].contentText,
+            summary = parsed.articles[0].summary
+        )
+        val takeaways = NewsIntelligenceEngine.extractKeyTakeaways(art, maxBullets = 3)
+        assertEquals(3, takeaways.size)
+    }
 }

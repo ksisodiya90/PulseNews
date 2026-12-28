@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Folio</string>
+    <string name="widget_title">Folio Headlines</string>
+    <string name="widget_description">Top stories from your subscribed RSS, Atom &amp; JSON feeds</string>
+    <string name="widget_flip_label">Flip</string>
+    <string name="widget_refresh_label">Refresh</string>
+    <string name="widget_empty_hint">Open Folio to sync your news feeds</string>
+    <string name="shortcut_flip_short">Flip Mode</string>
+    <string name="shortcut_flip_long">Open Flip Story Cards</string>
+    <string name="shortcut_digest_short">Audio Brief</string>
+    <string name="shortcut_digest_long">Daily Digest &amp; Audio</string>
+    <string name="shortcut_saved_short">Saved</string>
+    <string name="shortcut_saved_long">Reading Lists &amp; Highlights</string>
+    <string name="shortcut_sources_short">RSS Sources</string>
+    <string name="shortcut_sources_long">Manage Feeds &amp; Health</string>
 </resources>

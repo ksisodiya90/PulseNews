@@ -370,4 +370,58 @@ object NewsIntelligenceEngine {
             append("\n").append(cleanShareUrl(articleUrl))
         }
     }
+
+    /**
+     * Particle-style 100% on-device 3-point extractive TL;DR generator.
+     * Scores candidate sentences by headline keyword overlap, factual numeric/entity density,
+     * and lead-position weighting, returning up to [maxBullets] distinct key takeaways.
+     */
+    fun extractKeyTakeaways(article: ArticleEntity, maxBullets: Int = 3): List<String> {
+        val body = article.readableBody
+            .split("\n\n")
+            .map { it.trim() }
+            .filter { it.length >= 40 && !it.startsWith("[GALLERY:") && !it.startsWith("[VIDEO:") && !it.startsWith("http") }
+            .joinToString(" ")
+            .ifBlank { article.summary }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (body.length < 90) return emptyList()
+
+        val titleTokens = significantTokens(article.title)
+        val sentences = body.split(Regex("(?<=[.!?])\\s+"))
+            .map { it.trim() }
+            .filter { it.length in 45..260 && !it.equals(article.title.trim(), ignoreCase = true) }
+
+        if (sentences.size < 2) return emptyList()
+
+        val scored = sentences.mapIndexed { idx, s ->
+            val tokens = significantTokens(s)
+            val titleOverlap = if (titleTokens.isEmpty()) 0.0
+            else tokens.intersect(titleTokens).size.toDouble() / titleTokens.size.coerceAtLeast(1)
+            val hasNumbers = if (s.any { it.isDigit() }) 0.35 else 0.0
+            val positionBonus = when (idx) {
+                0 -> 0.55
+                1 -> 0.35
+                else -> 0.15 / (1.0 + idx * 0.18)
+            }
+            val lengthSweetSpot = if (s.length in 75..190) 0.25 else 0.0
+            Triple(idx, s, titleOverlap * 1.4 + hasNumbers + positionBonus + lengthSweetSpot)
+        }.sortedByDescending { it.third }
+
+        val chosen = mutableListOf<Pair<Int, String>>()
+        val chosenTokens = mutableListOf<Set<String>>()
+        for ((idx, sentence, _) in scored) {
+            if (chosen.size >= maxBullets) break
+            val tokens = significantTokens(sentence)
+            val isRedundant = chosenTokens.any { existing ->
+                val union = existing.union(tokens).size
+                union > 0 && existing.intersect(tokens).size.toDouble() / union > 0.45
+            }
+            if (!isRedundant) {
+                chosen.add(idx to sentence)
+                chosenTokens.add(tokens)
+            }
+        }
+        return chosen.sortedBy { it.first }.map { it.second }
+    }
 }

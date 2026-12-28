@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -33,11 +35,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -46,6 +51,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Public
@@ -80,11 +86,14 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,6 +167,23 @@ fun NewsFeedScreen(
     modifier: Modifier = Modifier
 ) {
     val pullRefreshState = rememberPullToRefreshState()
+    val coroutineScope = rememberCoroutineScope()
+    val bigListState = rememberLazyListState()
+    val smallListState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val staggeredState = rememberLazyStaggeredGridState()
+
+    val showScrollToTop by remember(uiState.feedLayoutMode) {
+        derivedStateOf {
+            when (uiState.feedLayoutMode) {
+                FeedLayoutMode.BIG_LIST -> bigListState.firstVisibleItemIndex >= 3
+                FeedLayoutMode.SMALL_LIST -> smallListState.firstVisibleItemIndex >= 5
+                FeedLayoutMode.GRID -> gridState.firstVisibleItemIndex >= 4
+                FeedLayoutMode.STAGGERED_GRID -> staggeredState.firstVisibleItemIndex >= 4
+            }
+        }
+    }
+
     val todayLabel = remember { Formatters.todayHeaderDate() }
     val greeting = remember { PlayfulPalette.timeOfDayGreeting() }
     val clusters = uiState.storyClusters
@@ -299,7 +325,7 @@ fun NewsFeedScreen(
                 AnimatedContent(
                     targetState = uiState.feedLayoutMode,
                     transitionSpec = {
-                        (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(
+                        (fadeIn(tween(240)) + scaleIn(
                             initialScale = 0.97f,
                             animationSpec = tween(240)
                         )) togetherWith fadeOut(tween(150))
@@ -309,6 +335,7 @@ fun NewsFeedScreen(
                     when (layoutMode) {
                         FeedLayoutMode.BIG_LIST -> {
                             LazyColumn(
+                                state = bigListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
@@ -318,13 +345,13 @@ fun NewsFeedScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                item(key = "header") { headerContent() }
+                                item(key = "header", contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
-                                    item(key = "empty") { emptyContent() }
+                                    item(key = "empty", contentType = "empty") { emptyContent() }
                                 } else {
                                     val firstCluster = clusters.first()
                                     val first = firstCluster.lead
-                                    item(key = "featured_${first.id}") {
+                                    item(key = "featured_${first.id}", contentType = "featured_article") {
                                         ArticleBigCard(
                                             article = first,
                                             isFeatured = true,
@@ -350,7 +377,11 @@ fun NewsFeedScreen(
                                                 .trackArticleBounds(boundsRegistry, first.id)
                                         )
                                     }
-                                    items(clusters.drop(1), key = { it.lead.id }) { cluster ->
+                                    items(
+                                        items = clusters.drop(1),
+                                        key = { it.lead.id },
+                                        contentType = { "big_article" }
+                                    ) { cluster ->
                                         val article = cluster.lead
                                         ArticleBigCard(
                                             article = article,
@@ -383,6 +414,7 @@ fun NewsFeedScreen(
 
                         FeedLayoutMode.SMALL_LIST -> {
                             LazyColumn(
+                                state = smallListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     start = 14.dp,
@@ -392,11 +424,15 @@ fun NewsFeedScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
-                                item(key = "header") { headerContent() }
+                                item(key = "header", contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
-                                    item(key = "empty") { emptyContent() }
+                                    item(key = "empty", contentType = "empty") { emptyContent() }
                                 } else {
-                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                    items(
+                                        items = clusters,
+                                        key = { it.lead.id },
+                                        contentType = { "small_article" }
+                                    ) { cluster ->
                                         val article = cluster.lead
                                         ArticleSmallListCard(
                                             article = article,
@@ -427,6 +463,7 @@ fun NewsFeedScreen(
 
                         FeedLayoutMode.GRID -> {
                             LazyVerticalGrid(
+                                state = gridState,
                                 columns = GridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
@@ -438,11 +475,15 @@ fun NewsFeedScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                item(key = "header", span = { GridItemSpan(2) }) { headerContent() }
+                                item(key = "header", span = { GridItemSpan(2) }, contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
-                                    item(key = "empty", span = { GridItemSpan(2) }) { emptyContent() }
+                                    item(key = "empty", span = { GridItemSpan(2) }, contentType = "empty") { emptyContent() }
                                 } else {
-                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                    items(
+                                        items = clusters,
+                                        key = { it.lead.id },
+                                        contentType = { "grid_article" }
+                                    ) { cluster ->
                                         val article = cluster.lead
                                         ArticleGridCard(
                                             article = article,
@@ -473,6 +514,7 @@ fun NewsFeedScreen(
 
                         FeedLayoutMode.STAGGERED_GRID -> {
                             LazyVerticalStaggeredGrid(
+                                state = staggeredState,
                                 columns = StaggeredGridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
@@ -484,11 +526,15 @@ fun NewsFeedScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalItemSpacing = 10.dp
                             ) {
-                                item(key = "header", span = StaggeredGridItemSpan.FullLine) { headerContent() }
+                                item(key = "header", span = StaggeredGridItemSpan.FullLine, contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
-                                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) { emptyContent() }
+                                    item(key = "empty", span = StaggeredGridItemSpan.FullLine, contentType = "empty") { emptyContent() }
                                 } else {
-                                    items(clusters, key = { it.lead.id }) { cluster ->
+                                    items(
+                                        items = clusters,
+                                        key = { it.lead.id },
+                                        contentType = { "pinterest_article" }
+                                    ) { cluster ->
                                         val article = cluster.lead
                                         ArticlePinterestCard(
                                             article = article,
@@ -517,6 +563,54 @@ fun NewsFeedScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // 1-Tap Scroll-to-Top Expressive Floating Pill when scrolled down the feed
+        AnimatedVisibility(
+            visible = showScrollToTop,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(200)),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = 16.dp,
+                    bottom = navBarBottom + if (audioController.isActive) 156.dp else 90.dp
+                )
+        ) {
+            Surface(
+                onClick = {
+                    chromeController.show()
+                    coroutineScope.launch {
+                        when (uiState.feedLayoutMode) {
+                            FeedLayoutMode.BIG_LIST -> bigListState.animateScrollToItem(0)
+                            FeedLayoutMode.SMALL_LIST -> smallListState.animateScrollToItem(0)
+                            FeedLayoutMode.GRID -> gridState.animateScrollToItem(0)
+                            FeedLayoutMode.STAGGERED_GRID -> staggeredState.animateScrollToItem(0)
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Scroll to top",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Top",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
