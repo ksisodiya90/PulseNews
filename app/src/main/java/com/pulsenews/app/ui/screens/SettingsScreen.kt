@@ -81,6 +81,8 @@ import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.LoadingIndicator
@@ -105,6 +107,7 @@ import com.pulsenews.app.ui.viewmodel.PulseUiState
 @Composable
 fun SettingsScreen(
     uiState: PulseUiState,
+    activeVoiceLabel: String,
     chromeController: ScrollChromeController,
     onOpenSources: () -> Unit,
     onCheckAllHealth: () -> Unit,
@@ -114,6 +117,8 @@ fun SettingsScreen(
     onFlipStyleSelected: (FlipAnimationStyle) -> Unit,
     onColorfulCardsChange: (Boolean) -> Unit,
     onDynamicBackgroundChange: (Boolean) -> Unit,
+    onMatteGrainChange: (Boolean) -> Unit,
+    onOpenVoiceStudio: () -> Unit,
     onShowMarketTickerChange: (Boolean) -> Unit,
     onOpenWatchlistSheet: () -> Unit,
     onOpenTopicControls: () -> Unit,
@@ -278,9 +283,24 @@ fun SettingsScreen(
                         badgeStart = Color(0xFF0E7490),
                         badgeEnd = Color(0xFF7C3AED),
                         title = "Dynamic Ambient Background",
-                        subtitle = "Live GPU aurora glow adapting to your active tab, edition & theme",
+                        subtitle = "Live GPU ambient wash adapting to your active tab, edition & theme",
                         checked = uiState.dynamicBackground,
                         onCheckedChange = onDynamicBackgroundChange
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Grain,
+                        badgeStart = Color(0xFF7B676C),
+                        badgeEnd = Color(0xFF5D7491),
+                        title = "Matte Paper Grain",
+                        subtitle = "Subtle frosted-glass micro-grain finish (pairs beautifully with Matte Pastels)",
+                        checked = uiState.matteGrainEnabled,
+                        onCheckedChange = onMatteGrainChange
                     )
 
                     HorizontalDivider(
@@ -328,15 +348,45 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "App Color Palette",
+                        text = "Matte Pastels (iPhone 15 Inspired)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(8.dp))
 
-                    val palettes = AppColorPalette.entries
+                    val mattePastels = AppColorPalette.entries.filter { it.isMattePastel }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        palettes.chunked(3).forEach { rowItems ->
+                        mattePastels.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { palette ->
+                                    SettingsPaletteSwatch(
+                                        palette = palette,
+                                        selected = uiState.colorPalette == palette,
+                                        onClick = { onPaletteSelected(palette) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(3 - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Classic Editorial Palettes",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    val classicPalettes = AppColorPalette.entries.filter { !it.isMattePastel }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        classicPalettes.chunked(3).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -484,6 +534,20 @@ fun SettingsScreen(
                             Text("Download Commute Pack Now (${uiState.offlineReadyCount} Ready)")
                         }
                     }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsActionRow(
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        badgeStart = Color(0xFF4F46E5),
+                        badgeEnd = Color(0xFF0EA5E9),
+                        title = "Audio Voice Studio",
+                        subtitle = "$activeVoiceLabel · Pick smoother HD voices, warmth & speed",
+                        onClick = onOpenVoiceStudio
+                    )
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),

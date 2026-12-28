@@ -276,6 +276,19 @@ object PlayfulPalette {
      */
     @Composable
     fun cardGradientFor(seed: Long, category: String = ""): CardGradientPalette {
+        if (LocalIsMattePastel.current) {
+            val cs = MaterialTheme.colorScheme
+            return CardGradientPalette(
+                startColor = cs.surfaceContainerLow,
+                endColor = cs.surfaceContainer,
+                accent = cs.primary,
+                badgeBg = cs.primaryContainer,
+                badgeFg = cs.onPrimaryContainer,
+                borderColor = cs.outlineVariant.copy(alpha = 0.72f),
+                titleColor = cs.onSurface,
+                bodyColor = cs.onSurfaceVariant
+            )
+        }
         val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
         val list = if (isDark) DarkCardGradients else LightCardGradients
         val catOffset = when (category.lowercase()) {

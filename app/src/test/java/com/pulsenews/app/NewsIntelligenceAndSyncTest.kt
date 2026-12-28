@@ -198,4 +198,28 @@ class NewsIntelligenceAndSyncTest {
         assertTrue(!brief.contains("<p>"))
         assertTrue(!brief.contains("Read more"))
     }
+
+    @Test
+    fun naturalSpeechNormalizationAndMattePastelThemesWorkCleanly() {
+        val raw = "RBI approved ₹500 cr funding & Dr. Rao noted 12% growth vs. $2.4B forecast — see https://example.com"
+        val spoken = com.pulsenews.app.ui.util.SpeechTextNormalizer.normalizeForSpeech(raw)
+        assertTrue(spoken.contains("500 crore rupees"))
+        assertTrue(spoken.contains("Doctor Rao"))
+        assertTrue(spoken.contains("12 percent"))
+        assertTrue(spoken.contains("versus"))
+        assertTrue(spoken.contains("2.4 billion dollars"))
+        assertTrue(!spoken.contains("https://"))
+
+        val segments = com.pulsenews.app.ui.util.SpeechTextNormalizer.splitIntoNaturalSegments(
+            listOf(
+                "First sentence is clear and concise. Second sentence adds extra detail for listeners in India.",
+                "Final paragraph wraps up the story cleanly."
+            )
+        )
+        assertTrue(segments.size >= 2)
+        assertTrue(segments.last().isParagraphEnd)
+
+        val mattePastels = com.pulsenews.app.domain.model.AppColorPalette.entries.filter { it.isMattePastel }
+        assertEquals(5, mattePastels.size)
+    }
 }

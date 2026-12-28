@@ -84,6 +84,7 @@ data class PulseUiState(
     val autoExtractEnabled: Boolean = true,
     val colorfulCards: Boolean = true,
     val dynamicBackground: Boolean = true,
+    val matteGrainEnabled: Boolean = true,
     val showMarketTicker: Boolean = true,
     val detectedMaxRefreshHz: Int = 60,
     // Personalization, Topic Controls & Clustering
@@ -206,6 +207,7 @@ class PulseViewModel(
             autoExtractEnabled = initialPrefs.autoExtractEnabled,
             colorfulCards = initialPrefs.colorfulCards,
             dynamicBackground = initialPrefs.dynamicBackground,
+            matteGrainEnabled = initialPrefs.matteGrainEnabled,
             showMarketTicker = initialPrefs.showMarketTicker,
             personalizedRanking = initialPrefs.personalizedRanking,
             groupStoryClusters = initialPrefs.groupStoryClusters,
@@ -412,6 +414,11 @@ class PulseViewModel(
     fun setDynamicBackground(enabled: Boolean) {
         repository.saveDynamicBackground(enabled)
         localState.update { it.copy(dynamicBackground = enabled) }
+    }
+
+    fun setMatteGrainEnabled(enabled: Boolean) {
+        repository.saveMatteGrainEnabled(enabled)
+        localState.update { it.copy(matteGrainEnabled = enabled) }
     }
 
     fun setFlipAnimationStyle(style: FlipAnimationStyle) {

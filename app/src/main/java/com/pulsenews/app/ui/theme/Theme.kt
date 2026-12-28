@@ -38,6 +38,11 @@ data class PalettePreviewColors(
 
 fun palettePreview(palette: AppColorPalette): PalettePreviewColors = when (palette) {
     AppColorPalette.DYNAMIC -> PalettePreviewColors(Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05))
+    AppColorPalette.PASTEL_PINK -> PalettePreviewColors(Color(0xFFE6C8CE), Color(0xFFB38690), Color(0xFFF3E4E7))
+    AppColorPalette.PASTEL_YELLOW -> PalettePreviewColors(Color(0xFFE9E2B9), Color(0xFFA69866), Color(0xFFF5F1DF))
+    AppColorPalette.PASTEL_GREEN -> PalettePreviewColors(Color(0xFFC8D8CA), Color(0xFF7B9480), Color(0xFFE8EFE9))
+    AppColorPalette.PASTEL_BLUE -> PalettePreviewColors(Color(0xFFC7D4E3), Color(0xFF778EA8), Color(0xFFE8EEF5))
+    AppColorPalette.PASTEL_BLACK -> PalettePreviewColors(Color(0xFFC8CACF), Color(0xFF6A6D75), Color(0xFFE9EAEB))
     AppColorPalette.COBALT -> PalettePreviewColors(Color(0xFF1A56DB), Color(0xFF475C7A), Color(0xFFC2410C))
     AppColorPalette.CRIMSON -> PalettePreviewColors(Color(0xFFB91C1C), Color(0xFF7C4A52), Color(0xFFD97706))
     AppColorPalette.EMERALD -> PalettePreviewColors(Color(0xFF047857), Color(0xFF3E6359), Color(0xFF0284C7))
@@ -309,6 +314,283 @@ private fun irisDark() = darkColorScheme(
     surfaceContainerHighest = Color(0xFF373440)
 )
 
+// --- iPhone 15 Lineup Matte Grainy Pastel Themes (very dull, chalky, color-infused matte glass) ---
+
+private fun pastelPinkLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF916670),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEDD9DE),
+    onPrimaryContainer = Color(0xFF3A242A),
+    secondary = Color(0xFF7B676C),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEBE0E2),
+    onSecondaryContainer = Color(0xFF33272A),
+    tertiary = Color(0xFF8C7268),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEFE1DB),
+    onTertiaryContainer = Color(0xFF382A24),
+    background = Color(0xFFF6ECEF),
+    onBackground = Color(0xFF261E20),
+    surface = Color(0xFFF6ECEF),
+    onSurface = Color(0xFF261E20),
+    onSurfaceVariant = Color(0xFF5D5053),
+    outline = Color(0xFF9C8D90),
+    outlineVariant = Color(0xFFE0D1D5),
+    surfaceContainerLowest = Color(0xFFFDF8F9),
+    surfaceContainerLow = Color(0xFFF2E5E8),
+    surfaceContainer = Color(0xFFECDEE2),
+    surfaceContainerHigh = Color(0xFFE6D6DA),
+    surfaceContainerHighest = Color(0xFFDFCDD2)
+)
+
+private fun pastelPinkDark() = darkColorScheme(
+    primary = Color(0xFFDAB6BE),
+    onPrimary = Color(0xFF3C252B),
+    primaryContainer = Color(0xFF563C43),
+    onPrimaryContainer = Color(0xFFF2DFE3),
+    secondary = Color(0xFFCBBBC0),
+    onSecondary = Color(0xFF33272A),
+    secondaryContainer = Color(0xFF473A3E),
+    onSecondaryContainer = Color(0xFFECE0E3),
+    tertiary = Color(0xFFD6BFB6),
+    onTertiary = Color(0xFF392B25),
+    tertiaryContainer = Color(0xFF504039),
+    onTertiaryContainer = Color(0xFFF0E2DC),
+    background = Color(0xFF171314),
+    onBackground = Color(0xFFECE2E4),
+    surface = Color(0xFF171314),
+    onSurface = Color(0xFFECE2E4),
+    surfaceVariant = Color(0xFF463B3E),
+    onSurfaceVariant = Color(0xFFC7B9BC),
+    outline = Color(0xFF8E8083),
+    outlineVariant = Color(0xFF3A3033),
+    surfaceContainerLowest = Color(0xFF110E0F),
+    surfaceContainerLow = Color(0xFF1E191B),
+    surfaceContainer = Color(0xFF241E20),
+    surfaceContainerHigh = Color(0xFF2C2527),
+    surfaceContainerHighest = Color(0xFF352D30)
+)
+
+private fun pastelYellowLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF82764B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEBE5C9),
+    onPrimaryContainer = Color(0xFF322D18),
+    secondary = Color(0xFF716C5B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE9E5D6),
+    onSecondaryContainer = Color(0xFF2C2A21),
+    tertiary = Color(0xFF677867),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFDEE7DD),
+    onTertiaryContainer = Color(0xFF222E23),
+    background = Color(0xFFF7F4E8),
+    onBackground = Color(0xFF232119),
+    surface = Color(0xFFF7F4E8),
+    onSurface = Color(0xFF232119),
+    onSurfaceVariant = Color(0xFF595547),
+    outline = Color(0xFF969180),
+    outlineVariant = Color(0xFFE0DAC6),
+    surfaceContainerLowest = Color(0xFFFDFBF4),
+    surfaceContainerLow = Color(0xFFF1EDE0),
+    surfaceContainer = Color(0xFFEBE6D7),
+    surfaceContainerHigh = Color(0xFFE4DFCE),
+    surfaceContainerHighest = Color(0xFFDDD7C3)
+)
+
+private fun pastelYellowDark() = darkColorScheme(
+    primary = Color(0xFFD5CCA2),
+    onPrimary = Color(0xFF352F19),
+    primaryContainer = Color(0xFF4D462B),
+    onPrimaryContainer = Color(0xFFF0EAD0),
+    secondary = Color(0xFFC6C1AF),
+    onSecondary = Color(0xFF2F2D23),
+    secondaryContainer = Color(0xFF444136),
+    onSecondaryContainer = Color(0xFFE9E5D7),
+    tertiary = Color(0xFFB7C7B6),
+    onTertiary = Color(0xFF243025),
+    tertiaryContainer = Color(0xFF39473A),
+    onTertiaryContainer = Color(0xFFDFE8DE),
+    background = Color(0xFF161511),
+    onBackground = Color(0xFFECE9DF),
+    surface = Color(0xFF161511),
+    onSurface = Color(0xFFECE9DF),
+    surfaceVariant = Color(0xFF434035),
+    onSurfaceVariant = Color(0xFFC4BFAF),
+    outline = Color(0xFF8C8878),
+    outlineVariant = Color(0xFF38352C),
+    surfaceContainerLowest = Color(0xFF100F0C),
+    surfaceContainerLow = Color(0xFF1D1C17),
+    surfaceContainer = Color(0xFF23211B),
+    surfaceContainerHigh = Color(0xFF2B2922),
+    surfaceContainerHighest = Color(0xFF343129)
+)
+
+private fun pastelGreenLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF5E7A65),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD8E6DB),
+    onPrimaryContainer = Color(0xFF1D2E21),
+    secondary = Color(0xFF637066),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE0E8E2),
+    onSecondaryContainer = Color(0xFF222B24),
+    tertiary = Color(0xFF7D7462),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE9E4D8),
+    onTertiaryContainer = Color(0xFF2E2A20),
+    background = Color(0xFFEEF4EF),
+    onBackground = Color(0xFF1C231E),
+    surface = Color(0xFFEEF4EF),
+    onSurface = Color(0xFF1C231E),
+    onSurfaceVariant = Color(0xFF4D5850),
+    outline = Color(0xFF8A958D),
+    outlineVariant = Color(0xFFD2DDD4),
+    surfaceContainerLowest = Color(0xFFF8FBF8),
+    surfaceContainerLow = Color(0xFFE7EFE8),
+    surfaceContainer = Color(0xFFE0E9E2),
+    surfaceContainerHigh = Color(0xFFD9E3DB),
+    surfaceContainerHighest = Color(0xFFD1DDD4)
+)
+
+private fun pastelGreenDark() = darkColorScheme(
+    primary = Color(0xFFB3CBB9),
+    onPrimary = Color(0xFF1F3124),
+    primaryContainer = Color(0xFF374C3D),
+    onPrimaryContainer = Color(0xFFDCEAE0),
+    secondary = Color(0xFFB8C4BB),
+    onSecondary = Color(0xFF252E27),
+    secondaryContainer = Color(0xFF3A443C),
+    onSecondaryContainer = Color(0xFFE1EAE3),
+    tertiary = Color(0xFFCCC4B3),
+    onTertiary = Color(0xFF312C22),
+    tertiaryContainer = Color(0xFF474236),
+    onTertiaryContainer = Color(0xFFECE6DA),
+    background = Color(0xFF121613),
+    onBackground = Color(0xFFE3EAE5),
+    surface = Color(0xFF121613),
+    onSurface = Color(0xFFE3EAE5),
+    surfaceVariant = Color(0xFF3A433C),
+    onSurfaceVariant = Color(0xFFB7C2BA),
+    outline = Color(0xFF818C84),
+    outlineVariant = Color(0xFF2F3731),
+    surfaceContainerLowest = Color(0xFF0D100E),
+    surfaceContainerLow = Color(0xFF191E1A),
+    surfaceContainer = Color(0xFF1E2420),
+    surfaceContainerHigh = Color(0xFF262D28),
+    surfaceContainerHighest = Color(0xFF2E3630)
+)
+
+private fun pastelBlueLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF5D7491),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD8E3F0),
+    onPrimaryContainer = Color(0xFF1D2B3D),
+    secondary = Color(0xFF646F7D),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE0E6EE),
+    onSecondaryContainer = Color(0xFF232B34),
+    tertiary = Color(0xFF796D82),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE8E2ED),
+    onTertiaryContainer = Color(0xFF2E2635),
+    background = Color(0xFFEEF2F7),
+    onBackground = Color(0xFF1C2127),
+    surface = Color(0xFFEEF2F7),
+    onSurface = Color(0xFF1C2127),
+    onSurfaceVariant = Color(0xFF4E5763),
+    outline = Color(0xFF8B95A1),
+    outlineVariant = Color(0xFFD2DBE6),
+    surfaceContainerLowest = Color(0xFFF8FAFC),
+    surfaceContainerLow = Color(0xFFE7EDF4),
+    surfaceContainer = Color(0xFFE0E7F0),
+    surfaceContainerHigh = Color(0xFFD8E1EC),
+    surfaceContainerHighest = Color(0xFFD0DAE7)
+)
+
+private fun pastelBlueDark() = darkColorScheme(
+    primary = Color(0xFFB5C7DC),
+    onPrimary = Color(0xFF202F42),
+    primaryContainer = Color(0xFF384A60),
+    onPrimaryContainer = Color(0xFFDEE7F2),
+    secondary = Color(0xFFBAC3CE),
+    onSecondary = Color(0xFF262E37),
+    secondaryContainer = Color(0xFF3B434E),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = Color(0xFFC9BFD2),
+    onTertiary = Color(0xFF302737),
+    tertiaryContainer = Color(0xFF463D4E),
+    onTertiaryContainer = Color(0xFFECE5F2),
+    background = Color(0xFF121519),
+    onBackground = Color(0xFFE3E8EE),
+    surface = Color(0xFF121519),
+    onSurface = Color(0xFFE3E8EE),
+    surfaceVariant = Color(0xFF3A414B),
+    onSurfaceVariant = Color(0xFFB7C0CB),
+    outline = Color(0xFF818A96),
+    outlineVariant = Color(0xFF2F353E),
+    surfaceContainerLowest = Color(0xFF0D0F12),
+    surfaceContainerLow = Color(0xFF181C22),
+    surfaceContainer = Color(0xFF1E232A),
+    surfaceContainerHigh = Color(0xFF252B33),
+    surfaceContainerHighest = Color(0xFF2D343E)
+)
+
+private fun pastelBlackLight() = expressiveLightColorScheme().copy(
+    primary = Color(0xFF565960),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFDEDFE2),
+    onPrimaryContainer = Color(0xFF1F2024),
+    secondary = Color(0xFF6B6D73),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5E6E8),
+    onSecondaryContainer = Color(0xFF26272B),
+    tertiary = Color(0xFF7B736C),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEBE7E3),
+    onTertiaryContainer = Color(0xFF2F2A26),
+    background = Color(0xFFF2F2F3),
+    onBackground = Color(0xFF1E1F21),
+    surface = Color(0xFFF2F2F3),
+    onSurface = Color(0xFF1E1F21),
+    onSurfaceVariant = Color(0xFF54565B),
+    outline = Color(0xFF8F9196),
+    outlineVariant = Color(0xFFD8D9DC),
+    surfaceContainerLowest = Color(0xFFFAFAFB),
+    surfaceContainerLow = Color(0xFFECECEE),
+    surfaceContainer = Color(0xFFE6E6E9),
+    surfaceContainerHigh = Color(0xFFDFDFE3),
+    surfaceContainerHighest = Color(0xFFD7D8DC)
+)
+
+private fun pastelBlackDark() = darkColorScheme(
+    primary = Color(0xFFC2C5CC),
+    onPrimary = Color(0xFF24262A),
+    primaryContainer = Color(0xFF3D4046),
+    onPrimaryContainer = Color(0xFFE5E7EB),
+    secondary = Color(0xFFBCBEC4),
+    onSecondary = Color(0xFF27282C),
+    secondaryContainer = Color(0xFF3D3E43),
+    onSecondaryContainer = Color(0xFFE4E5E8),
+    tertiary = Color(0xFFCBC3BC),
+    onTertiary = Color(0xFF302B27),
+    tertiaryContainer = Color(0xFF47413C),
+    onTertiaryContainer = Color(0xFFEEE9E4),
+    background = Color(0xFF131416),
+    onBackground = Color(0xFFE5E6E8),
+    surface = Color(0xFF131416),
+    onSurface = Color(0xFFE5E6E8),
+    surfaceVariant = Color(0xFF3D3F43),
+    onSurfaceVariant = Color(0xFFB9BBC0),
+    outline = Color(0xFF84868C),
+    outlineVariant = Color(0xFF313337),
+    surfaceContainerLowest = Color(0xFF0E0F10),
+    surfaceContainerLow = Color(0xFF1A1B1E),
+    surfaceContainer = Color(0xFF202124),
+    surfaceContainerHigh = Color(0xFF27292D),
+    surfaceContainerHighest = Color(0xFF303237)
+)
+
 private fun ColorScheme.toAmoledBlack(): ColorScheme = copy(
     background = Color(0xFF000000),
     onBackground = Color(0xFFF1F3F8),
@@ -476,6 +758,8 @@ private val PulseShapes = Shapes(
     extraLarge = RoundedCornerShape(34.dp)
 )
 
+val LocalIsMattePastel = staticCompositionLocalOf { false }
+
 @Composable
 fun PulseNewsTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -499,6 +783,11 @@ fun PulseNewsTheme(
                 if (useDark) cobaltDark() else cobaltLight()
             }
         }
+        AppColorPalette.PASTEL_PINK -> if (useDark) pastelPinkDark() else pastelPinkLight()
+        AppColorPalette.PASTEL_YELLOW -> if (useDark) pastelYellowDark() else pastelYellowLight()
+        AppColorPalette.PASTEL_GREEN -> if (useDark) pastelGreenDark() else pastelGreenLight()
+        AppColorPalette.PASTEL_BLUE -> if (useDark) pastelBlueDark() else pastelBlueLight()
+        AppColorPalette.PASTEL_BLACK -> if (useDark) pastelBlackDark() else pastelBlackLight()
         AppColorPalette.COBALT -> if (useDark) cobaltDark() else cobaltLight()
         AppColorPalette.CRIMSON -> if (useDark) crimsonDark() else crimsonLight()
         AppColorPalette.EMERALD -> if (useDark) emeraldDark() else emeraldLight()
@@ -522,7 +811,10 @@ fun PulseNewsTheme(
         }
     }
 
-    CompositionLocalProvider(LocalHealthColors provides healthColors) {
+    CompositionLocalProvider(
+        LocalHealthColors provides healthColors,
+        LocalIsMattePastel provides colorPalette.isMattePastel
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),

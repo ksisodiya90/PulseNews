@@ -20,8 +20,16 @@ enum class ThemeMode(val label: String) {
     AMOLED("AMOLED Black")
 }
 
-enum class AppColorPalette(val label: String) {
+enum class AppColorPalette(
+    val label: String,
+    val isMattePastel: Boolean = false
+) {
     DYNAMIC("Material You"),
+    PASTEL_PINK("Matte Pink", isMattePastel = true),
+    PASTEL_YELLOW("Matte Yellow", isMattePastel = true),
+    PASTEL_GREEN("Matte Green", isMattePastel = true),
+    PASTEL_BLUE("Matte Blue", isMattePastel = true),
+    PASTEL_BLACK("Matte Graphite", isMattePastel = true),
     COBALT("Editorial Cobalt"),
     CRIMSON("Crimson Ink"),
     EMERALD("Emerald Pulse"),

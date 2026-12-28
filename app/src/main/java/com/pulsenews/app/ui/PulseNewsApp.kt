@@ -67,6 +67,7 @@ import com.pulsenews.app.ui.components.FloatingActionPopoverItem
 import com.pulsenews.app.ui.components.FloatingNavDestination
 import com.pulsenews.app.ui.components.MarketWatchlistSheet
 import com.pulsenews.app.ui.components.TopicControlsSheet
+import com.pulsenews.app.ui.components.VoiceStudioBottomSheet
 import com.pulsenews.app.ui.components.rememberArticleBoundsRegistry
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
@@ -115,6 +116,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
     var showTopicControlsSheet by rememberSaveable { mutableStateOf(false) }
     var showDailyDigestSheet by rememberSaveable { mutableStateOf(false) }
     var showFlipStyleSheet by rememberSaveable { mutableStateOf(false) }
+    var showVoiceStudioSheet by rememberSaveable { mutableStateOf(false) }
     var sourcesActionPopoverExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Cross-Device Sync & OPML Storage Access Framework Launchers
@@ -265,9 +267,10 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Living 120Hz dynamic ambient aurora mesh adapting to active tab, news scope & theme
+            // Living 120Hz dynamic ambient aurora mesh + Matte Paper Grain texture
             DynamicAmbientBackground(
                 enabled = uiState.dynamicBackground,
+                matteGrainEnabled = uiState.matteGrainEnabled,
                 currentRoute = currentRoute,
                 selectedScope = uiState.selectedScope,
                 themeMode = uiState.themeMode
@@ -376,6 +379,7 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                     composable(ROUTE_SETTINGS) {
                         SettingsScreen(
                             uiState = uiState,
+                            activeVoiceLabel = audioController.selectedVoiceLabel,
                             chromeController = chromeController,
                             onOpenSources = { navController.navigate(ROUTE_SOURCES) },
                             onCheckAllHealth = viewModel::checkAllSourcesHealth,
@@ -385,6 +389,8 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
                             onFlipStyleSelected = viewModel::setFlipAnimationStyle,
                             onColorfulCardsChange = viewModel::setColorfulCards,
                             onDynamicBackgroundChange = viewModel::setDynamicBackground,
+                            onMatteGrainChange = viewModel::setMatteGrainEnabled,
+                            onOpenVoiceStudio = { showVoiceStudioSheet = true },
                             onShowMarketTickerChange = viewModel::setShowMarketTicker,
                             onOpenWatchlistSheet = { showWatchlistSheet = true },
                             onOpenTopicControls = { showTopicControlsSheet = true },
@@ -621,6 +627,13 @@ fun PulseNewsApp(viewModel: PulseViewModel) {
             audioController = audioController,
             onOpenArticle = { art -> openArticleWithContainerTransform(art, 26f) },
             onDismiss = { showDailyDigestSheet = false }
+        )
+    }
+
+    if (showVoiceStudioSheet) {
+        VoiceStudioBottomSheet(
+            audioController = audioController,
+            onDismiss = { showVoiceStudioSheet = false }
         )
     }
 
