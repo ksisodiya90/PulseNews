@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Flip
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.SwipeVertical
 import androidx.compose.material.icons.rounded.ViewCarousel
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -91,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
@@ -245,83 +246,110 @@ fun FlipReadScreen(
                         state = pagerState,
                         snapPositionalThreshold = 0.24f
                     )
+                    val pageSpacingDp = 12.dp
+                    val pageSpacingPx = with(density) { pageSpacingDp.toPx() }
+                    val deckPeekPx = with(density) { 14.dp.toPx() }
+                    val bottomCardPad = if (uiState.flipAnimationStyle == FlipAnimationStyle.CARD_DECK) 22.dp else 8.dp
 
                     VerticalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
                         flingBehavior = flingBehavior,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        pageSpacing = 12.dp,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomCardPad),
+                        pageSpacing = pageSpacingDp,
                         key = { index -> flipClusters.getOrNull(index)?.lead?.id ?: index.toLong() },
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
                         val cluster = flipClusters[page]
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                        val absOffset = abs(pageOffset).coerceIn(0f, 1.5f)
+                        val absOffset = abs(pageOffset)
                         val style = uiState.flipAnimationStyle
+
+                        // Critical: later pages in Compose VerticalPager draw on top by default.
+                        // Explicit zIndex guarantees the active/outgoing card stays strictly in front
+                        // of upcoming stacked or unfolding cards with zero ghosting or bleed-through.
+                        val pageZIndex = when (style) {
+                            FlipAnimationStyle.CARD_DECK,
+                            FlipAnimationStyle.FLIPBOARD -> -page.toFloat()
+                            FlipAnimationStyle.FLIP_CLOCK -> if (absOffset < 0.5f) 10f - absOffset else 0f
+                            FlipAnimationStyle.REELS -> 2f - absOffset.coerceAtMost(2f)
+                        }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .zIndex(pageZIndex)
                                 .graphicsLayer {
+                                    val stride = size.height + pageSpacingPx
                                     when (style) {
                                         FlipAnimationStyle.FLIPBOARD -> {
                                             cameraDistance = 14f * density.density
                                             if (pageOffset >= 0f) {
-                                                // Outgoing card folds smoothly upward in 3D like Flipboard
-                                                transformOrigin = TransformOrigin(0.5f, 0.28f)
-                                                rotationX = (pageOffset * 58f).coerceIn(0f, 80f)
-                                                val sc = (1f - pageOffset * 0.08f).coerceIn(0.84f, 1f)
+                                                // Active/outgoing card folds smoothly upward in 3D like Flipboard
+                                                transformOrigin = TransformOrigin(0.5f, 0.20f)
+                                                rotationX = (pageOffset * 68f).coerceIn(0f, 88f)
+                                                val sc = (1f - pageOffset * 0.08f).coerceIn(0.86f, 1f)
                                                 scaleX = sc
                                                 scaleY = sc
-                                                alpha = (1f - pageOffset * 0.55f).coerceIn(0.15f, 1f)
+                                                alpha = (1f - pageOffset * 1.15f).coerceIn(0f, 1f)
                                             } else {
-                                                // Incoming card unfolds cleanly from underneath
-                                                transformOrigin = TransformOrigin(0.5f, 0.72f)
-                                                rotationX = (pageOffset * 28f).coerceIn(-40f, 0f)
-                                                val sc = (1f - absOffset * 0.09f).coerceIn(0.86f, 1f)
+                                                // Next card sits cleanly behind active card and unfolds as top folds away
+                                                val depth = -pageOffset
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                                translationY = pageOffset * stride
+                                                val sc = (1f - depth.coerceAtMost(1f) * 0.07f).coerceIn(0.92f, 1f)
                                                 scaleX = sc
                                                 scaleY = sc
-                                                translationY = -pageOffset * size.height * 0.14f
-                                                alpha = (1f - absOffset * 0.45f).coerceIn(0.35f, 1f)
+                                                rotationX = (-depth * 14f).coerceIn(-18f, 0f)
+                                                alpha = if (depth > 1.05f) 0f else 1f
                                             }
                                         }
 
                                         FlipAnimationStyle.FLIP_CLOCK -> {
                                             cameraDistance = 11f * density.density
                                             transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                            // Keep card anchored in the clock frame while flipping across center hinge
-                                            translationY = pageOffset * size.height
+                                            // Anchor card strictly in the clock frame using exact stride
+                                            translationY = pageOffset * stride
                                             rotationX = (pageOffset * 180f).coerceIn(-90f, 90f)
-                                            val sc = (1f - absOffset * 0.06f).coerceIn(0.9f, 1f)
+                                            val sc = (1f - absOffset.coerceAtMost(0.5f) * 0.06f).coerceIn(0.94f, 1f)
                                             scaleX = sc
                                             scaleY = sc
-                                            alpha = if (absOffset > 0.5f) 0f else (1f - absOffset * 0.35f).coerceIn(0.6f, 1f)
+                                            // Crisp mechanical snap: hidden once edge-on past 90 deg
+                                            alpha = if (absOffset >= 0.5f) 0f else 1f
                                         }
 
                                         FlipAnimationStyle.REELS -> {
-                                            // Silky Instagram Reels vertical glide & subtle scale
-                                            val sc = (1f - absOffset * 0.055f).coerceIn(0.90f, 1f)
+                                            // Silky Instagram Reels vertical momentum glide & subtle scale
+                                            val clamped = absOffset.coerceAtMost(1.2f)
+                                            val sc = (1f - clamped * 0.045f).coerceIn(0.92f, 1f)
                                             scaleX = sc
                                             scaleY = sc
-                                            alpha = (1f - absOffset * 0.24f).coerceIn(0.55f, 1f)
+                                            alpha = (1f - clamped * 0.22f).coerceIn(0.55f, 1f)
                                         }
 
                                         FlipAnimationStyle.CARD_DECK -> {
                                             cameraDistance = 16f * density.density
                                             if (pageOffset >= 0f) {
-                                                // Top card peels cleanly upward
-                                                val sc = (1f - pageOffset * 0.05f).coerceIn(0.90f, 1f)
+                                                // Top card peels naturally upward with slight lift
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                                val sc = (1f - pageOffset * 0.04f).coerceIn(0.92f, 1f)
                                                 scaleX = sc
                                                 scaleY = sc
-                                                alpha = (1f - pageOffset * 0.72f).coerceIn(0f, 1f)
+                                                alpha = (1f - pageOffset * 1.05f).coerceIn(0f, 1f)
                                             } else {
-                                                // Next card peeks subtly behind & rises into foreground focus
-                                                val sc = (1f - absOffset * 0.10f).coerceIn(0.84f, 1f)
-                                                scaleX = sc
-                                                scaleY = sc
-                                                translationY = pageOffset * size.height * 0.86f + absOffset * 26.dp.toPx()
-                                                alpha = (1f - absOffset * 0.32f).coerceIn(0.45f, 1f)
+                                                // Upcoming card stacks cleanly BEHIND active card with a crisp 14dp bottom lip
+                                                val depth = -pageOffset
+                                                if (depth > 1.35f) {
+                                                    alpha = 0f
+                                                } else {
+                                                    val d = depth.coerceIn(0f, 1f)
+                                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
+                                                    val sc = 1f - d * 0.06f
+                                                    scaleX = sc
+                                                    scaleY = sc
+                                                    translationY = pageOffset * stride + d * deckPeekPx
+                                                    alpha = 1f
+                                                }
                                             }
                                         }
                                     }
@@ -335,9 +363,9 @@ fun FlipReadScreen(
                                 readerUseSerif = uiState.readerUseSerif,
                                 flipStyle = style,
                                 foldShadeFraction = when (style) {
-                                    FlipAnimationStyle.FLIPBOARD,
-                                    FlipAnimationStyle.FLIP_CLOCK -> (absOffset * 0.55f).coerceIn(0f, 0.42f)
-                                    FlipAnimationStyle.CARD_DECK -> if (pageOffset < 0f) (absOffset * 0.35f).coerceIn(0f, 0.26f) else 0f
+                                    FlipAnimationStyle.FLIPBOARD -> (absOffset.coerceAtMost(1f) * 0.42f)
+                                    FlipAnimationStyle.FLIP_CLOCK -> (absOffset.coerceAtMost(0.5f) * 0.72f)
+                                    FlipAnimationStyle.CARD_DECK -> if (pageOffset < 0f) ((-pageOffset).coerceAtMost(1f) * 0.24f) else 0f
                                     FlipAnimationStyle.REELS -> 0f
                                 },
                                 showSwipeHint = page == 0 && flipClusters.size > 1 && pagerState.settledPage == 0,
@@ -642,7 +670,7 @@ private fun FlipFloatingStoryCard(
 
     Surface(
         shape = RoundedCornerShape(32.dp),
-        color = Color.Transparent,
+        color = if (colorfulCards) palette.startColor else cs.surfaceContainerLow,
         tonalElevation = 6.dp,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, cardBorder),
@@ -974,7 +1002,7 @@ private fun FlipFloatingStoryCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (isNarratingThis) Icons.Rounded.StopCircle else Icons.Rounded.VolumeUp,
+                                        imageVector = if (isNarratingThis) Icons.Rounded.StopCircle else Icons.AutoMirrored.Rounded.VolumeUp,
                                         contentDescription = if (isNarratingThis) "Stop listening" else "Listen to story",
                                         modifier = Modifier.size(20.dp)
                                     )
