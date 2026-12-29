@@ -60,7 +60,7 @@ enum class FeedLayoutMode(val label: String) {
     BIG_LIST("Big List"),
     SMALL_LIST("Small List"),
     GRID("Grid"),
-    STAGGERED_GRID("Pinterest")
+    STAGGERED_GRID("Masonry")
 }
 
 enum class FlipAnimationStyle(
@@ -69,8 +69,8 @@ enum class FlipAnimationStyle(
     val description: String
 ) {
     FLIPBOARD(
-        label = "Flipboard Fold",
-        shortLabel = "Flipboard",
+        label = "Magazine Fold",
+        shortLabel = "Page Fold",
         description = "3D magazine page-turn with depth shading"
     ),
     FLIP_CLOCK(
@@ -79,8 +79,8 @@ enum class FlipAnimationStyle(
         description = "Crisp mechanical split-flap hinge snap"
     ),
     REELS(
-        label = "Insta Reels",
-        shortLabel = "Reels",
+        label = "Story Stream",
+        shortLabel = "Stream",
         description = "Silky vertical momentum swipe & snap"
     ),
     CARD_DECK(

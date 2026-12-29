@@ -1,11 +1,13 @@
-# R8 Full-Mode lossless optimization (preserving DEX/deflate locality & ART startup profile accuracy)
+# R8 Full-Mode lossless optimization (preserving ART startup profile & shrinking DEX string/package tables)
 -mergeinterfacesaggressively
+-repackageclasses 'o'
+-allowaccessmodification
 
 # Targeted Room & WorkManager keeps (Room DAO/Entity calls are compile-time generated, not reflective)
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class com.pulsenews.app.worker.** { <init>(...); }
 
-# Strip Kotlin compiler null-check parameter-name strings, coroutine debug branches & verbose logs in release
+# Strip Kotlin compiler null-check parameter-name strings, coroutine debug branches & logs in release
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
     public static void checkNotNull(java.lang.Object);
     public static void checkNotNull(java.lang.Object, java.lang.String);
@@ -27,6 +29,7 @@
     public static int v(...);
     public static int d(...);
     public static int i(...);
+    public static int w(...);
 }
 
 # Keep OkHttp / Jsoup reflection & networking

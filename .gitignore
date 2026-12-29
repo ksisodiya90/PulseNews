@@ -16,6 +16,7 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# Signing keystores (keep private locally)
+# Signing keystores & credentials (keep private locally)
 *.jks
 *.keystore
+keystore.properties

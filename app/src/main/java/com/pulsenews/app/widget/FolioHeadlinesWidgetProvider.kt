@@ -44,6 +44,10 @@ class FolioHeadlinesWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_WIDGET_REFRESH) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastManualRefreshElapsedMs < REFRESH_COOLDOWN_MS) return
+            lastManualRefreshElapsedMs = now
+
             val pendingResult = goAsync()
             scope.launch {
                 try {
@@ -63,6 +67,9 @@ class FolioHeadlinesWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_WIDGET_REFRESH = "com.pulsenews.app.ACTION_WIDGET_REFRESH"
+        private const val REFRESH_COOLDOWN_MS = 10_000L
+        @Volatile
+        private var lastManualRefreshElapsedMs = 0L
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private val ROW_IDS = intArrayOf(

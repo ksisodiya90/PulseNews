@@ -108,7 +108,7 @@ class RssEngineTest {
     }
 
     @Test
-    fun extractsFullArticleBodyAndStripsBoilerplateAndPhotoCredits() {
+    fun extractsFullArticleBodyStripsBoilerplateAndPreservesPhotoCredits() {
         val html = """
             <!doctype html>
             <html>
@@ -144,7 +144,7 @@ class RssEngineTest {
         assertTrue(extracted.fullText.contains("> This cell architecture removes flammable liquid electrolytes"))
         assertTrue(extracted.fullText.contains("[IMG]https://news.example.com/cell-diagram.jpg"))
         assertFalse(extracted.fullText.contains("Subscribe to our newsletter"))
-        assertFalse(extracted.fullText.contains("Photo Credit: PTI"))
+        assertTrue(extracted.fullText.contains("Photo Credit: PTI"))
         assertFalse(extracted.fullText.contains("Published - December 23"))
     }
 

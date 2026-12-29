@@ -569,4 +569,70 @@ class NewsIntelligenceAndSyncTest {
         )
         assertTrue(!service.isEntertainmentMediaEntry(exchangeEntry))
     }
+
+    @Test
+    fun securityUrlChecksBlockPrivateIpCredentialsAndLongUrls() {
+        val urlSec = com.pulsenews.app.data.remote.UrlSecurity
+        assertTrue(urlSec.isSafeExternalWebUrl("https://www.thehindu.com/news/national/feeder/default.rss"))
+        assertFalse(urlSec.isSafeExternalWebUrl("https://user:secret@example.com/feed.xml"))
+        assertFalse(urlSec.isSafeExternalWebUrl("http://127.0.0.1/admin"))
+        assertFalse(urlSec.isSafeExternalWebUrl("http://169.254.169.254/latest/meta-data/"))
+        assertFalse(urlSec.isSafeExternalWebUrl("http://[::ffff:127.0.0.1]/secret"))
+        assertFalse(urlSec.isSafeExternalWebUrl("https://api.localhost/feed"))
+        assertFalse(urlSec.isSafeExternalWebUrl("https://example.com/feed\r\nX-Injected: 1"))
+        assertFalse(urlSec.isSafeExternalWebUrl("https://example.com/" + "a".repeat(2100)))
+
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("127.0.0.1")))
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("10.0.0.5")))
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("172.16.4.1")))
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("192.168.1.10")))
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("100.64.1.2")))
+        assertTrue(urlSec.isPrivateAddress(java.net.InetAddress.getByName("169.254.169.254")))
+        assertFalse(urlSec.isPrivateAddress(java.net.InetAddress.getByName("8.8.8.8")))
+    }
+
+    @Test
+    fun articleExtractorRespectsPaywallsAndPreservesCopyrightAttribution() {
+        val extractor = ArticleExtractor()
+
+        // Paywalled JSON-LD article (isAccessibleForFree=false) must NOT be extracted
+        val paywalledHtml = """
+            <html><head>
+              <script type="application/ld+json">
+                {"@context":"https://schema.org","@type":"NewsArticle","isAccessibleForFree":false,"articleBody":"Subscriber only investigative story with deep analysis across multiple regions."}
+              </script>
+            </head><body>
+              <article><p>Subscriber only investigative story with deep analysis across multiple regions and exclusive interviews.</p></article>
+            </body></html>
+        """.trimIndent()
+        assertEquals(null, extractor.extractFromHtml(paywalledHtml, "https://example.com/paid"))
+
+        // Free article MUST preserve copyright & photo attribution lines (DMCA §1202 compliance)
+        val freeHtml = """
+            <html><head><title>Solar Milestone</title></head><body>
+              <article>
+                <p>Engineers commissioned a new grid-scale solar park across Gujarat this week, expanding renewable capacity by 400 megawatts for regional industries.</p>
+                <p>Photo credit: Editorial Archive / All rights reserved © 2026 Regional News Network.</p>
+              </article>
+            </body></html>
+        """.trimIndent()
+        val extracted = extractor.extractFromHtml(freeHtml, "https://example.com/free")
+        assertNotNull(extracted)
+        assertTrue(extracted!!.fullText.contains("Photo credit:"))
+        assertTrue(extracted.fullText.contains("All rights reserved"))
+    }
+
+    @Test
+    fun uiModelLabelsContainNoThirdPartyTrademarks() {
+        val forbidden = listOf("pinterest", "flipboard", "insta", "iphone", "google")
+        val allLabels = com.pulsenews.app.domain.model.FeedLayoutMode.entries.map { it.label } +
+            com.pulsenews.app.domain.model.FlipAnimationStyle.entries.flatMap { listOf(it.label, it.shortLabel, it.description) } +
+            com.pulsenews.app.domain.model.AppColorPalette.entries.map { it.label }
+        allLabels.forEach { text ->
+            val lower = text.lowercase()
+            forbidden.forEach { brand ->
+                assertFalse("Found third-party brand '$brand' in UI label '$text'", lower.contains(brand))
+            }
+        }
+    }
 }

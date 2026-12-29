@@ -1734,7 +1734,7 @@ private fun AudioHubVoicesTab(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Download More HD Voices (Google TTS)")
+                        Text("Install More Speech Voices")
                     }
                 }
             }

@@ -34,7 +34,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Silky 120Hz GPU-accelerated dynamic ambient mesh background with optional iPhone 15-style
+ * Silky 120Hz GPU-accelerated dynamic ambient mesh background with optional subtle
  * matte color-infused paper/glass film grain.
  * Automatically shifts into ultra-calm, desaturated chalky washes for Matte Pastel themes
  * while preserving deep OLED blacks in AMOLED mode.
@@ -95,7 +95,7 @@ fun DynamicAmbientBackground(
         label = "phase2"
     )
 
-    // Calibrated subtle intensities (even softer & chalkier under iPhone 15 Matte Pastel themes)
+    // Calibrated subtle intensities (even softer & chalkier under Matte Pastel themes)
     val alphaPrimary = when {
         isAmoled -> if (isMattePastel) 0.065f else 0.085f
         isDark -> if (isMattePastel) 0.11f else 0.16f

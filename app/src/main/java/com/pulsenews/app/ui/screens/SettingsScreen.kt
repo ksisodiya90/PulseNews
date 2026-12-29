@@ -1,7 +1,13 @@
 package com.pulsenews.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,72 +30,81 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DataSaverOn
+import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.HideImage
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RssFeed
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.DataSaverOn
-import androidx.compose.material.icons.rounded.Diamond
-import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Grain
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.res.painterResource
 import com.pulsenews.app.BuildConfig
 import com.pulsenews.app.R
 import com.pulsenews.app.domain.model.AppColorPalette
@@ -104,6 +119,15 @@ import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.theme.palettePreview
 import com.pulsenews.app.ui.theme.resolveAppFontFamily
 import com.pulsenews.app.ui.viewmodel.PulseUiState
+
+private enum class ActiveSettingsSheet {
+    NONE,
+    PALETTE,
+    FONT_STUDIO,
+    LAYOUT_AND_FLIP,
+    BACKUP_AND_SYNC,
+    LICENSES_AND_LEGAL
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,7 +172,43 @@ fun SettingsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val healthColors = LocalHealthColors.current
     val issueCount = uiState.errorCount + uiState.degradedCount
+    val unreadCount = remember(uiState.articles) { uiState.articles.count { !it.isRead } }
     val cs = MaterialTheme.colorScheme
+
+    var activeSheet by remember { mutableStateOf(ActiveSettingsSheet.NONE) }
+    var expandVisualEffects by remember { mutableStateOf(false) }
+    var expandFeedIntelligence by remember { mutableStateOf(false) }
+    var expandDataSaver by remember { mutableStateOf(false) }
+
+    val visualEffectsSummary = remember(
+        uiState.colorfulCards,
+        uiState.dynamicBackground,
+        uiState.matteGrainEnabled,
+        uiState.highRefreshRate,
+        uiState.detectedMaxRefreshHz
+    ) {
+        buildList {
+            if (uiState.dynamicBackground) add("Ambient")
+            if (uiState.matteGrainEnabled) add("Grain")
+            if (uiState.colorfulCards) add("Card Tints")
+            if (uiState.highRefreshRate && uiState.detectedMaxRefreshHz > 60) add("${uiState.detectedMaxRefreshHz} Hz")
+        }.ifEmpty { listOf("Minimal static mode") }.joinToString(" · ")
+    }
+
+    val feedIntelligenceSummary = remember(uiState.personalizedRanking, uiState.groupStoryClusters) {
+        buildList {
+            add(if (uiState.personalizedRanking) "For You Ranking" else "Chronological")
+            if (uiState.groupStoryClusters) add("Story Clusters")
+        }.joinToString(" · ")
+    }
+
+    val dataSaverSummary = remember(uiState.dataSaverMode, uiState.noImageMode, uiState.wifiOnlyOfflineSync) {
+        buildList {
+            if (uiState.noImageMode) add("No Images")
+            else if (uiState.dataSaverMode) add("Data-Saver")
+            if (uiState.wifiOnlyOfflineSync) add("Wi-Fi Offline")
+        }.ifEmpty { listOf("Standard quality · all networks") }.joinToString(" · ")
+    }
 
     Box(
         modifier = modifier
@@ -164,9 +224,9 @@ fun SettingsScreen(
                 top = statusBarTop + 86.dp,
                 bottom = navBarBottom + 104.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Calm, Expressive RSS Sources & Feed Health Hub Card
+            // 1. RSS Sources & Feed Health Hub
             item(key = "sources_hub") {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
@@ -192,7 +252,7 @@ fun SettingsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(46.dp)
                                     .clip(MaterialShapes.Sunny.toShape())
                                     .background(cs.primary),
                                 contentAlignment = Alignment.Center
@@ -201,7 +261,7 @@ fun SettingsScreen(
                                     imageVector = Icons.Rounded.RssFeed,
                                     contentDescription = null,
                                     tint = cs.onPrimary,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(23.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -263,54 +323,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Appearance & Theme Section
-            item(key = "appearance") {
-                SettingsSectionCard(title = "APPEARANCE & TONE") {
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        badgeStart = Color(0xFF6D28D9),
-                        badgeEnd = Color(0xFF2563EB),
-                        title = "Subtle Card Tints",
-                        subtitle = "Soft editorial color wash per story card (off for crisp monochrome)",
-                        checked = uiState.colorfulCards,
-                        onCheckedChange = onColorfulCardsChange
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.BlurOn,
-                        badgeStart = Color(0xFF0E7490),
-                        badgeEnd = Color(0xFF7C3AED),
-                        title = "Dynamic Ambient Background",
-                        subtitle = "Live GPU ambient wash adapting to your active tab, edition & theme",
-                        checked = uiState.dynamicBackground,
-                        onCheckedChange = onDynamicBackgroundChange
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Grain,
-                        badgeStart = Color(0xFF7B676C),
-                        badgeEnd = Color(0xFF5D7491),
-                        title = "Matte Paper Grain",
-                        subtitle = "Subtle frosted-glass micro-grain finish (pairs beautifully with Matte Pastels)",
-                        checked = uiState.matteGrainEnabled,
-                        onCheckedChange = onMatteGrainChange
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
+            // 2. Look & Typography (Clean, Scannable Pickers)
+            item(key = "look_typography") {
+                SettingsSectionCard(title = "LOOK & TYPOGRAPHY") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -318,7 +333,6 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "System",
                             icon = Icons.Rounded.BrightnessAuto,
-                            iconTint = Color(0xFF3B82F6),
                             selected = uiState.themeMode == ThemeMode.SYSTEM,
                             onClick = { onThemeModeSelected(ThemeMode.SYSTEM) },
                             modifier = Modifier.weight(1f)
@@ -326,7 +340,6 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "Light",
                             icon = Icons.Rounded.LightMode,
-                            iconTint = Color(0xFFF59E0B),
                             selected = uiState.themeMode == ThemeMode.LIGHT,
                             onClick = { onThemeModeSelected(ThemeMode.LIGHT) },
                             modifier = Modifier.weight(1f)
@@ -334,7 +347,6 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "Dark",
                             icon = Icons.Rounded.DarkMode,
-                            iconTint = Color(0xFF8B5CF6),
                             selected = uiState.themeMode == ThemeMode.DARK,
                             onClick = { onThemeModeSelected(ThemeMode.DARK) },
                             modifier = Modifier.weight(1f)
@@ -342,267 +354,254 @@ fun SettingsScreen(
                         SettingsThemeTile(
                             label = "AMOLED",
                             icon = Icons.Rounded.Contrast,
-                            iconTint = Color(0xFF10B981),
                             selected = uiState.themeMode == ThemeMode.AMOLED,
                             onClick = { onThemeModeSelected(ThemeMode.AMOLED) },
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "Matte Pastels (iPhone 15 Inspired)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    SettingsDivider()
 
-                    val mattePastels = AppColorPalette.entries.filter { it.isMattePastel }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        mattePastels.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Color Palette Picker Row (Opens clean 11-palette sheet)
+                    val activePreview = palettePreview(uiState.colorPalette)
+                    SettingsCustomLeadingRow(
+                        title = "Color Palette",
+                        subtitle = "${uiState.colorPalette.label} · ${if (uiState.colorPalette.isMattePastel) "Soft Matte Pastel" else "Classic Editorial"}",
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(MaterialShapes.Cookie9Sided.toShape()),
+                                contentAlignment = Alignment.Center
                             ) {
-                                rowItems.forEach { palette ->
-                                    SettingsPaletteSwatch(
-                                        palette = palette,
-                                        selected = uiState.colorPalette == palette,
-                                        onClick = { onPaletteSelected(palette) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
+                                Canvas(modifier = Modifier.matchParentSize()) {
+                                    drawArc(activePreview.primary, 180f, 180f, true, Offset.Zero, Size(size.width, size.height))
+                                    drawArc(activePreview.secondary, 0f, 90f, true, Offset.Zero, Size(size.width, size.height))
+                                    drawArc(activePreview.tertiary, 90f, 90f, true, Offset.Zero, Size(size.width, size.height))
                                 }
                             }
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "Classic Editorial Palettes",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        },
+                        onClick = { activeSheet = ActiveSettingsSheet.PALETTE }
                     )
-                    Spacer(Modifier.height(8.dp))
 
-                    val classicPalettes = AppColorPalette.entries.filter { !it.isMattePastel }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        classicPalettes.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    SettingsDivider()
+
+                    // App Font Picker Row (Opens Live Preview + 12-font Studio sheet)
+                    val activeFontFamily = resolveAppFontFamily(uiState.appFontFamily)
+                    SettingsCustomLeadingRow(
+                        title = "App Font",
+                        subtitle = "${uiState.appFontFamily.label} · ${uiState.appFontFamily.styleGroup} (${AppFontFamily.entries.size} fonts)",
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(cs.primaryContainer),
+                                contentAlignment = Alignment.Center
                             ) {
-                                rowItems.forEach { palette ->
-                                    SettingsPaletteSwatch(
-                                        palette = palette,
-                                        selected = uiState.colorPalette == palette,
-                                        onClick = { onPaletteSelected(palette) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                                Text(
+                                    text = "Aa",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontFamily = activeFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = cs.onPrimaryContainer
+                                )
                             }
-                        }
-                    }
+                        },
+                        onClick = { activeSheet = ActiveSettingsSheet.FONT_STUDIO }
+                    )
 
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "App Font (Applies Everywhere)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${AppFontFamily.entries.size} fonts",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+                    SettingsDivider()
 
-                    // Live Reading Preview Card in the currently selected font
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                    // Compact Reader Text Size Slider
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "LIVE PREVIEW · ${uiState.appFontFamily.label.uppercase()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold
+                                text = "Reader Text Size",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface
                             )
-                            Text(
-                                text = "Clear headlines & calm long-form reading.",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Every headline, card, button, and article across Folio switches instantly to match your reading comfort.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    val groupedFonts = remember { AppFontFamily.entries.groupBy { it.styleGroup } }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        groupedFonts.forEach { (groupTitle, fonts) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = cs.secondaryContainer,
+                                contentColor = cs.onSecondaryContainer
+                            ) {
                                 Text(
-                                    text = groupTitle.uppercase(),
+                                    text = "${(uiState.readerFontScale * 100).toInt()}%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
-                                fonts.chunked(2).forEach { rowFonts ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowFonts.forEach { fontOption ->
-                                            SettingsFontOptionCard(
-                                                fontOption = fontOption,
-                                                selected = uiState.appFontFamily == fontOption,
-                                                onClick = { onFontFamilySelected(fontOption) },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        repeat(2 - rowFonts.size) {
-                                            Spacer(Modifier.weight(1f))
-                                        }
-                                    }
-                                }
                             }
                         }
+                        Slider(
+                            value = uiState.readerFontScale,
+                            onValueChange = onFontScaleChange,
+                            valueRange = 0.85f..1.45f,
+                            steps = 5
+                        )
                     }
 
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "Default Feed Layout",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FeedLayoutMode.entries.chunked(2).forEach { rowModes ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowModes.forEach { mode ->
-                                    TonalToggleButton(
-                                        checked = uiState.feedLayoutMode == mode,
-                                        onCheckedChange = { onLayoutSelected(mode) },
-                                        shapes = ToggleButtonDefaults.shapes(),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(mode.label, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    SettingsDivider()
 
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "Flip Card Animation",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                    // Collapsible Visual Polish & Display Options
+                    SettingsExpandableHeaderRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "Visual Effects & Display",
+                        summary = visualEffectsSummary,
+                        expanded = expandVisualEffects,
+                        onToggle = { expandVisualEffects = !expandVisualEffects }
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlipAnimationStyle.entries.chunked(2).forEach { rowStyles ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowStyles.forEach { style ->
-                                    TonalToggleButton(
-                                        checked = uiState.flipAnimationStyle == style,
-                                        onCheckedChange = { onFlipStyleSelected(style) },
-                                        shapes = ToggleButtonDefaults.shapes(),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(style.shortLabel, maxLines = 1)
-                                    }
-                                }
-                            }
+
+                    AnimatedVisibility(
+                        visible = expandVisualEffects,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.BlurOn,
+                                title = "Dynamic Ambient Background",
+                                subtitle = "Subtle GPU wash matching your theme palette",
+                                checked = uiState.dynamicBackground,
+                                onCheckedChange = onDynamicBackgroundChange
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.Grain,
+                                title = "Matte Paper Grain",
+                                subtitle = "Fine frosted micro-grain finish across screens",
+                                checked = uiState.matteGrainEnabled,
+                                onCheckedChange = onMatteGrainChange
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.AutoAwesome,
+                                title = "Subtle Card Tints",
+                                subtitle = "Soft color tint on story cards (off for monochrome)",
+                                checked = uiState.colorfulCards,
+                                onCheckedChange = onColorfulCardsChange
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.Speed,
+                                title = "High Refresh Rate",
+                                subtitle = if (uiState.detectedMaxRefreshHz > 60) {
+                                    if (uiState.highRefreshRate) "Fluid ${uiState.detectedMaxRefreshHz} Hz display active"
+                                    else "Display supports up to ${uiState.detectedMaxRefreshHz} Hz"
+                                } else {
+                                    "Standard 60 Hz display detected"
+                                },
+                                checked = uiState.highRefreshRate,
+                                onCheckedChange = onHighRefreshRateChange
+                            )
                         }
                     }
                 }
             }
 
-            // 3. Offline Commute, Data Saver & Performance Section
-            item(key = "reading_performance") {
-                SettingsSectionCard(title = "OFFLINE COMMUTE & DATA SAVER") {
+            // 3. Reading, Feed & Editions
+            item(key = "reading_feed") {
+                SettingsSectionCard(title = "READING & FEED") {
+                    SettingsActionRow(
+                        icon = Icons.AutoMirrored.Rounded.ViewQuilt,
+                        title = "Layout & Flip Animation",
+                        subtitle = "${uiState.feedLayoutMode.label} feed · ${uiState.flipAnimationStyle.label} flip",
+                        onClick = { activeSheet = ActiveSettingsSheet.LAYOUT_AND_FLIP }
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Topics, Follows & Mutes",
+                        subtitle = "${uiState.followedTopics.size} followed · ${uiState.mutedKeywords.size} muted",
+                        onClick = onOpenTopicControls
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Rounded.LocationCity,
+                        title = "Local Edition",
+                        subtitle = uiState.selectedCity,
+                        onClick = onOpenCityPicker
+                    )
+                    SettingsDivider()
                     SettingsSwitchRow(
-                        icon = Icons.Rounded.DataSaverOn,
-                        badgeStart = Color(0xFF0E7490),
-                        badgeEnd = Color(0xFF0EA5E9),
-                        title = "Data-Saver Mode",
-                        subtitle = "Downsample images & pause gallery auto-load on patchy networks",
-                        checked = uiState.dataSaverMode,
-                        onCheckedChange = onDataSaverModeChange
+                        icon = Icons.AutoMirrored.Rounded.ShowChart,
+                        title = "Market & Bullion Ticker",
+                        subtitle = "Gold, Silver, indices & stocks bar on Today",
+                        checked = uiState.showMarketTicker,
+                        onCheckedChange = onShowMarketTickerChange
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    AnimatedVisibility(
+                        visible = uiState.showMarketTicker,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column {
+                            SettingsDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Diamond,
+                                title = "Customize Market Watchlist",
+                                subtitle = "${uiState.marketWatchlist.size} pinned (${uiState.marketWatchlist.take(3).joinToString(", ") { it.shortLabel }})",
+                                onClick = onOpenWatchlistSheet
+                            )
+                        }
+                    }
+                    SettingsDivider()
+                    SettingsExpandableHeaderRow(
+                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                        title = "Feed Ranking & Clustering",
+                        summary = feedIntelligenceSummary,
+                        expanded = expandFeedIntelligence,
+                        onToggle = { expandFeedIntelligence = !expandFeedIntelligence }
                     )
+                    AnimatedVisibility(
+                        visible = expandFeedIntelligence,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.Tune,
+                                title = "For You Interest Ranking",
+                                subtitle = "Mix followed topics with source diversity",
+                                checked = uiState.personalizedRanking,
+                                onCheckedChange = onPersonalizedRankingChange
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                                title = "Multi-Source Story Clusters",
+                                subtitle = "Group coverage of the same event across outlets",
+                                checked = uiState.groupStoryClusters,
+                                onCheckedChange = onGroupClustersChange
+                            )
+                        }
+                    }
+                }
+            }
 
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.HideImage,
-                        badgeStart = Color(0xFF10B981),
-                        badgeEnd = Color(0xFF06B6D4),
-                        title = "No Image Mode",
-                        subtitle = "Pure text reading cards · ultra-low bandwidth",
-                        checked = uiState.noImageMode,
-                        onCheckedChange = onNoImageModeChange
+            // 4. Audio & Offline Commute
+            item(key = "audio_offline") {
+                SettingsSectionCard(title = "AUDIO & OFFLINE COMMUTE") {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        title = "Audio Hub & Voice Studio",
+                        subtitle = "$activeVoiceLabel · Player, Queue & Sleep Timer",
+                        onClick = onOpenVoiceStudio
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
+                    SettingsDivider()
                     SettingsSwitchRow(
                         icon = Icons.Rounded.AutoStories,
-                        badgeStart = Color(0xFF0EA5E9),
-                        badgeEnd = Color(0xFF2563EB),
                         title = "Auto-Extract Full Articles",
                         subtitle = "${uiState.offlineReadyCount} full stories ready offline right now",
                         checked = uiState.autoExtractEnabled,
                         onCheckedChange = onAutoExtractChange
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Wifi,
-                        badgeStart = Color(0xFF2563EB),
-                        badgeEnd = Color(0xFF4338CA),
-                        title = "Wi-Fi-Only Pre-Download",
-                        subtitle = "Background full-article caching waits for unmetered Wi-Fi",
-                        checked = uiState.wifiOnlyOfflineSync,
-                        onCheckedChange = onWifiOnlyOfflineChange
-                    )
-
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(
                         onClick = onDownloadCommutePack,
@@ -617,227 +616,115 @@ fun SettingsScreen(
                         } else {
                             Icon(Icons.Rounded.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Download Commute Pack Now (${uiState.offlineReadyCount} Ready)")
+                            Text("Download Commute Pack (${uiState.offlineReadyCount} Ready)")
                         }
                     }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    SettingsDivider()
+                    SettingsExpandableHeaderRow(
+                        icon = Icons.Rounded.DataSaverOn,
+                        title = "Data-Saver & Bandwidth",
+                        summary = dataSaverSummary,
+                        expanded = expandDataSaver,
+                        onToggle = { expandDataSaver = !expandDataSaver }
                     )
-
-                    SettingsActionRow(
-                        icon = Icons.Rounded.RecordVoiceOver,
-                        badgeStart = Color(0xFF4F46E5),
-                        badgeEnd = Color(0xFF0EA5E9),
-                        title = "Audio Hub & Voice Studio",
-                        subtitle = "$activeVoiceLabel · Player, Queue, Sleep Timer & HD Voices",
-                        onClick = onOpenVoiceStudio
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Speed,
-                        badgeStart = Color(0xFF8B5CF6),
-                        badgeEnd = Color(0xFFD946EF),
-                        title = "High Refresh Rate",
-                        subtitle = if (uiState.detectedMaxRefreshHz > 60) {
-                            if (uiState.highRefreshRate) "Fluid ${uiState.detectedMaxRefreshHz} Hz display mode active"
-                            else "Display supports up to ${uiState.detectedMaxRefreshHz} Hz"
-                        } else {
-                            "Standard 60 Hz display detected"
-                        },
-                        checked = uiState.highRefreshRate,
-                        onCheckedChange = onHighRefreshRateChange
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Reader Font Size",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                    AnimatedVisibility(
+                        visible = expandDataSaver,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.DataSaverOn,
+                                title = "Data-Saver Mode",
+                                subtitle = "Downsample images on slow or metered connections",
+                                checked = uiState.dataSaverMode,
+                                onCheckedChange = onDataSaverModeChange
                             )
-                            Text(
-                                text = "${(uiState.readerFontScale * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.HideImage,
+                                title = "No Image Mode",
+                                subtitle = "Pure text cards for ultra-low bandwidth",
+                                checked = uiState.noImageMode,
+                                onCheckedChange = onNoImageModeChange
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.Wifi,
+                                title = "Wi-Fi-Only Pre-Download",
+                                subtitle = "Wait for unmetered Wi-Fi before caching articles",
+                                checked = uiState.wifiOnlyOfflineSync,
+                                onCheckedChange = onWifiOnlyOfflineChange
                             )
                         }
-                        Slider(
-                            value = uiState.readerFontScale,
-                            onValueChange = onFontScaleChange,
-                            valueRange = 0.85f..1.45f,
-                            steps = 5
-                        )
                     }
                 }
             }
 
-            // 4. Personalization, Markets & Editions Section
-            item(key = "news_storage") {
-                SettingsSectionCard(title = "PERSONALIZATION, MARKETS & EDITIONS") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        badgeStart = Color(0xFF6D28D9),
-                        badgeEnd = Color(0xFF2563EB),
-                        title = "Topics, Follows & Mutes",
-                        subtitle = "${uiState.followedTopics.size} followed · ${uiState.mutedKeywords.size} muted",
-                        onClick = onOpenTopicControls
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Tune,
-                        badgeStart = Color(0xFF4338CA),
-                        badgeEnd = Color(0xFF6D28D9),
-                        title = "For You Interest Ranking",
-                        subtitle = "Mix followed topics with source diversity (off = chronological)",
-                        checked = uiState.personalizedRanking,
-                        onCheckedChange = onPersonalizedRankingChange
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsSwitchRow(
-                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
-                        badgeStart = Color(0xFF0F766E),
-                        badgeEnd = Color(0xFF0E7490),
-                        title = "Multi-Source Story Clusters",
-                        subtitle = "Group coverage from different outlets to compare framing",
-                        checked = uiState.groupStoryClusters,
-                        onCheckedChange = onGroupClustersChange
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsSwitchRow(
-                        icon = Icons.AutoMirrored.Rounded.ShowChart,
-                        badgeStart = Color(0xFF0E8A5F),
-                        badgeEnd = Color(0xFF0EA5E9),
-                        title = "Market & Bullion Ticker",
-                        subtitle = "Show Gold, Silver, indices & stocks bar at top of Today",
-                        checked = uiState.showMarketTicker,
-                        onCheckedChange = onShowMarketTickerChange
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Diamond,
-                        badgeStart = Color(0xFFB5780B),
-                        badgeEnd = Color(0xFFD97706),
-                        title = "Customize Market Watchlist",
-                        subtitle = "${uiState.marketWatchlist.size} pinned (${uiState.marketWatchlist.take(3).joinToString(", ") { it.shortLabel }})",
-                        onClick = onOpenWatchlistSheet
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.LocationCity,
-                        badgeStart = Color(0xFFF59E0B),
-                        badgeEnd = Color(0xFFEF4444),
-                        title = "Local Edition (City, State or Region)",
-                        subtitle = uiState.selectedCity,
-                        onClick = onOpenCityPicker
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.DoneAll,
-                        badgeStart = Color(0xFF3B82F6),
-                        badgeEnd = Color(0xFF6366F1),
-                        title = "Mark All Stories Read",
-                        subtitle = "${uiState.articles.count { !it.isRead }} unread stories",
-                        onClick = onMarkAllRead
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.CleaningServices,
-                        badgeStart = Color(0xFFEC4899),
-                        badgeEnd = Color(0xFFF43F5E),
-                        title = "Clear Cached Articles",
-                        subtitle = "Frees storage while preserving reading lists & sources",
-                        onClick = onClearCache
-                    )
-                }
-            }
-
-            // 5. Cross-Device Sync & OPML Backup Section
-            item(key = "sync_backup") {
-                SettingsSectionCard(title = "CROSS-DEVICE SYNC & BACKUP") {
+            // 5. Backup, Storage & Legal
+            item(key = "backup_storage_legal") {
+                SettingsSectionCard(title = "BACKUP, STORAGE & LEGAL") {
                     SettingsActionRow(
                         icon = Icons.Rounded.Sync,
-                        badgeStart = Color(0xFF2563EB),
-                        badgeEnd = Color(0xFF0EA5E9),
-                        title = "Export Sync Snapshot (.json)",
-                        subtitle = "Save sources, reading lists, topics, mutes & watchlist for another device",
-                        onClick = onExportSyncSnapshot
+                        title = "Sync & OPML Backup",
+                        subtitle = "Export or import snapshots (.json) and feed lists (.opml)",
+                        onClick = { activeSheet = ActiveSettingsSheet.BACKUP_AND_SYNC }
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    SettingsDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            onClick = onMarkAllRead,
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurface,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text("Mark All Read", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("$unreadCount unread", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
+                        Surface(
+                            onClick = onClearCache,
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurface,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text("Clear Cache", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("Keeps saved items", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    SettingsDivider()
                     SettingsActionRow(
-                        icon = Icons.Rounded.FileDownload,
-                        badgeStart = Color(0xFF0F766E),
-                        badgeEnd = Color(0xFF10B981),
-                        title = "Import Sync Snapshot (.json)",
-                        subtitle = "Restore & merge your reading lists, topics, and sources",
-                        onClick = onImportSyncSnapshot
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.FileUpload,
-                        badgeStart = Color(0xFF6D28D9),
-                        badgeEnd = Color(0xFF4338CA),
-                        title = "Export Feeds as OPML",
-                        subtitle = "Standard .opml compatible with Feedly, Inoreader & NetNewsWire",
-                        onClick = onExportOpml
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsActionRow(
-                        icon = Icons.Rounded.RssFeed,
-                        badgeStart = Color(0xFFD9532F),
-                        badgeEnd = Color(0xFFF59E0B),
-                        title = "Import OPML Subscriptions",
-                        subtitle = "Bring your existing RSS list from any other reader",
-                        onClick = onImportOpml
+                        icon = Icons.Rounded.Gavel,
+                        title = "Open-Source Licenses & Legal",
+                        subtitle = "SIL OFL 1.1 fonts · Apache 2.0 / MIT · Copyright notice",
+                        onClick = { activeSheet = ActiveSettingsSheet.LICENSES_AND_LEGAL }
                     )
                 }
             }
 
-            // 5. Verified Security & Privacy Shield Card
+            // 6. Verified Privacy & Security Shield Card
             item(key = "about_security") {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
@@ -861,7 +748,7 @@ fun SettingsScreen(
                                 color = Color.White,
                                 border = BorderStroke(1.dp, healthColors.healthy.copy(alpha = 0.25f)),
                                 shadowElevation = 2.dp,
-                                modifier = Modifier.size(46.dp)
+                                modifier = Modifier.size(44.dp)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.ic_launcher_foreground),
@@ -873,13 +760,13 @@ fun SettingsScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Folio · Privacy Shield",
+                                    text = "Folio · Privacy & Security Shield",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = healthColors.onHealthyContainer
                                 )
                                 Text(
-                                    text = "Folio v${BuildConfig.VERSION_NAME} · 100% on-device",
+                                    text = "Folio v${BuildConfig.VERSION_NAME} · 100% on-device · zero trackers",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = healthColors.onHealthyContainer.copy(alpha = 0.85f)
                                 )
@@ -890,7 +777,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf("HTTPS-Only", "SSRF Shield", "Safe URI Filter", "2 MB Guard", "No Backup").forEach { tag ->
+                            listOf("HTTPS-Only", "DNS SSRF Guard", "No Cloud Backup", "2 MB Cap", "Paywall Respect").forEach { tag ->
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = healthColors.healthyContainer,
@@ -915,7 +802,7 @@ fun SettingsScreen(
         ExpressiveFloatingHeader(
             visible = chromeController.isVisible,
             title = "Settings",
-            subtitle = "Theme, fonts, sources & preferences",
+            subtitle = "Theme, fonts, feed & privacy",
             leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
             leadingShape = CircleShape,
             leadingContainerColor = cs.surfaceContainerHighest,
@@ -924,6 +811,536 @@ fun SettingsScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }
+
+    // Focused Modal Bottom Sheets keep main Settings crisp and fast to scan
+    when (activeSheet) {
+        ActiveSettingsSheet.NONE -> Unit
+
+        ActiveSettingsSheet.PALETTE -> {
+            ColorPalettePickerSheet(
+                selectedPalette = uiState.colorPalette,
+                onPaletteSelected = onPaletteSelected,
+                onDismiss = { activeSheet = ActiveSettingsSheet.NONE }
+            )
+        }
+
+        ActiveSettingsSheet.FONT_STUDIO -> {
+            FontStudioPickerSheet(
+                selectedFont = uiState.appFontFamily,
+                onFontSelected = onFontFamilySelected,
+                onDismiss = { activeSheet = ActiveSettingsSheet.NONE }
+            )
+        }
+
+        ActiveSettingsSheet.LAYOUT_AND_FLIP -> {
+            LayoutAndFlipPickerSheet(
+                selectedLayout = uiState.feedLayoutMode,
+                selectedFlipStyle = uiState.flipAnimationStyle,
+                onLayoutSelected = onLayoutSelected,
+                onFlipStyleSelected = onFlipStyleSelected,
+                onDismiss = { activeSheet = ActiveSettingsSheet.NONE }
+            )
+        }
+
+        ActiveSettingsSheet.BACKUP_AND_SYNC -> {
+            BackupAndSyncSheet(
+                onExportSyncSnapshot = {
+                    activeSheet = ActiveSettingsSheet.NONE
+                    onExportSyncSnapshot()
+                },
+                onImportSyncSnapshot = {
+                    activeSheet = ActiveSettingsSheet.NONE
+                    onImportSyncSnapshot()
+                },
+                onExportOpml = {
+                    activeSheet = ActiveSettingsSheet.NONE
+                    onExportOpml()
+                },
+                onImportOpml = {
+                    activeSheet = ActiveSettingsSheet.NONE
+                    onImportOpml()
+                },
+                onDismiss = { activeSheet = ActiveSettingsSheet.NONE }
+            )
+        }
+
+        ActiveSettingsSheet.LICENSES_AND_LEGAL -> {
+            LicensesAndLegalSheet(
+                onDismiss = { activeSheet = ActiveSettingsSheet.NONE }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorPalettePickerSheet(
+    selectedPalette: AppColorPalette,
+    onPaletteSelected: (AppColorPalette) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Color Palette",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Consistent palette applied across every screen and card",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            Text(
+                text = "SOFT MATTE PASTELS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.primary
+            )
+            val mattePastels = remember { AppColorPalette.entries.filter { it.isMattePastel } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                mattePastels.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { palette ->
+                            SettingsPaletteSwatch(
+                                palette = palette,
+                                selected = selectedPalette == palette,
+                                onClick = { onPaletteSelected(palette) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+
+            Text(
+                text = "CLASSIC EDITORIAL",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.primary
+            )
+            val classicPalettes = remember { AppColorPalette.entries.filter { !it.isMattePastel } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                classicPalettes.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { palette ->
+                            SettingsPaletteSwatch(
+                                palette = palette,
+                                selected = selectedPalette == palette,
+                                onClick = { onPaletteSelected(palette) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontStudioPickerSheet(
+    selectedFont: AppFontFamily,
+    onFontSelected: (AppFontFamily) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    val groupedFonts = remember { AppFontFamily.entries.groupBy { it.styleGroup } }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "App Font Studio",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Applies everywhere across Folio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer
+                ) {
+                    Text(
+                        text = "${AppFontFamily.entries.size} fonts",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // Live Reading Preview Card in the currently selected font
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = cs.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "LIVE PREVIEW · ${selectedFont.label.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Clear headlines & calm long-form reading.",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Every headline, card, button, and article across Folio switches instantly to match your reading comfort.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+
+            groupedFonts.forEach { (groupTitle, fonts) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = groupTitle.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cs.onSurfaceVariant
+                    )
+                    fonts.chunked(2).forEach { rowFonts ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowFonts.forEach { fontOption ->
+                                SettingsFontOptionCard(
+                                    fontOption = fontOption,
+                                    selected = selectedFont == fontOption,
+                                    onClick = { onFontSelected(fontOption) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(2 - rowFonts.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutAndFlipPickerSheet(
+    selectedLayout: FeedLayoutMode,
+    selectedFlipStyle: FlipAnimationStyle,
+    onLayoutSelected: (FeedLayoutMode) -> Unit,
+    onFlipStyleSelected: (FlipAnimationStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Layout & Flip Animation",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface
+            )
+
+            Text(
+                text = "DEFAULT FEED LAYOUT",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.primary
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FeedLayoutMode.entries.chunked(2).forEach { rowModes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowModes.forEach { mode ->
+                            TonalToggleButton(
+                                checked = selectedLayout == mode,
+                                onCheckedChange = { onLayoutSelected(mode) },
+                                shapes = ToggleButtonDefaults.shapes(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(mode.label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "FLIP CARD ANIMATION",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.primary
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlipAnimationStyle.entries.forEach { style ->
+                    val isSelected = selectedFlipStyle == style
+                    Surface(
+                        onClick = { onFlipStyleSelected(style) },
+                        shape = MaterialTheme.shapes.large,
+                        color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
+                        contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                        border = BorderStroke(1.5.dp, if (isSelected) cs.primary else Color.Transparent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = style.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isSelected) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = cs.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupAndSyncSheet(
+    onExportSyncSnapshot: () -> Unit,
+    onImportSyncSnapshot: () -> Unit,
+    onExportOpml: () -> Unit,
+    onImportOpml: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Sync & OPML Backup",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface
+            )
+            Text(
+                text = "Keep full ownership of your subscriptions, bookmarks, and preferences with portable files.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsActionRow(
+                icon = Icons.Rounded.Sync,
+                title = "Export Sync Snapshot (.json)",
+                subtitle = "Save sources, reading lists, topics, mutes & watchlist",
+                onClick = onExportSyncSnapshot
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.FileDownload,
+                title = "Import Sync Snapshot (.json)",
+                subtitle = "Restore & merge your reading lists, topics, and sources",
+                onClick = onImportSyncSnapshot
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.FileUpload,
+                title = "Export Feeds as OPML (.opml)",
+                subtitle = "Standard OPML file compatible with any RSS reader",
+                onClick = onExportOpml
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.RssFeed,
+                title = "Import OPML Subscriptions",
+                subtitle = "Bring your existing RSS list from any other reader",
+                onClick = onImportOpml
+            )
+        }
+    }
+}
+
+@Composable
+private fun LicensesAndLegalSheet(
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Open-Source Licenses & Legal",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Folio v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            LegalNoticeBlock(
+                heading = "Independent RSS Reader & Copyright",
+                body = "Folio is an independent RSS, Atom, and JSON Feed client. News headlines, summaries, and articles remain the intellectual property of their respective publishers. Folio links directly to original publisher pages, preserves author/photo attribution, respects publisher paywall metadata (isAccessibleForFree=false), and never claims affiliation with any news organization or market data provider. All third-party trademarks belong to their respective owners."
+            )
+
+            LegalNoticeBlock(
+                heading = "Bundled Typefaces (SIL Open Font License 1.1)",
+                body = "The 11 bundled typefaces are distributed under the SIL Open Font License (OFL) Version 1.1: Inter, Atkinson Hyperlegible Next, Lexend, DM Sans, Plus Jakarta Sans, Space Grotesk, Literata, Source Serif 4, Newsreader, Lora, and JetBrains Mono. Full license terms permit commercial redistribution, subsetting, and bundling without royalties."
+            )
+
+            LegalNoticeBlock(
+                heading = "Open-Source Libraries (Apache 2.0 & MIT)",
+                body = "Built with AndroidX Jetpack Compose, Material 3, Room, WorkManager, Navigation, Browser Custom Tabs, Kotlin Coroutines, OkHttp, and Coil (Apache License 2.0), plus Jsoup HTML Parser (MIT License)."
+            )
+
+            LegalNoticeBlock(
+                heading = "Dictionary & Reference Data",
+                body = "On-demand word definitions and encyclopedia summaries are fetched directly by the user from Wiktionary / Wikipedia (licensed under CC BY-SA 4.0) and Free Dictionary API. Folio does not collect, track, or sell your reading history."
+            )
+        }
+    }
+}
+
+@Composable
+private fun LegalNoticeBlock(
+    heading: String,
+    body: String
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = heading,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 10.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    )
 }
 
 @Composable
@@ -958,10 +1375,102 @@ private fun SettingsSectionCard(
 }
 
 @Composable
+private fun SettingsCustomLeadingRow(
+    title: String,
+    subtitle: String,
+    leading: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        leading()
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SettingsExpandableHeaderRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onToggle)
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (expanded) cs.primaryContainer else cs.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (expanded) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurface
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            tint = cs.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun SettingsSwitchRow(
     icon: ImageVector,
-    badgeStart: Color,
-    badgeEnd: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1008,8 +1517,6 @@ private fun SettingsSwitchRow(
 @Composable
 private fun SettingsActionRow(
     icon: ImageVector,
-    badgeStart: Color,
-    badgeEnd: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit
@@ -1020,7 +1527,7 @@ private fun SettingsActionRow(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1134,7 +1641,6 @@ private fun SettingsFontOptionCard(
 private fun SettingsThemeTile(
     label: String,
     icon: ImageVector,
-    iconTint: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier

@@ -70,8 +70,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeLaunchIntent(intent: Intent?) {
-        val route = intent?.getStringExtra(EXTRA_START_ROUTE)
-        if (!route.isNullOrBlank()) {
+        val route = intent?.getStringExtra(EXTRA_START_ROUTE)?.trim()?.lowercase()
+        if (!route.isNullOrBlank() && route in ALLOWED_LAUNCH_ROUTES) {
             pendingLaunchRoute.value = route
         }
         val articleId = intent?.getLongExtra(EXTRA_ARTICLE_ID, -1L) ?: -1L
@@ -121,5 +121,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_ROUTE = "extra_start_route"
         const val EXTRA_ARTICLE_ID = "extra_article_id"
+        private val ALLOWED_LAUNCH_ROUTES = setOf("today", "flip", "saved", "sources", "digest")
     }
 }

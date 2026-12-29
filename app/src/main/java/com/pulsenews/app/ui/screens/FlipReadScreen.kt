@@ -159,7 +159,7 @@ fun FlipReadScreen(
         }
     }
 
-    // Subtle mechanical haptic tick on card snap in Flip Clock & Flipboard modes
+    // Subtle mechanical haptic tick on card snap in Flip Clock & Magazine Fold modes
     var lastSettledPage by remember { mutableStateOf(0) }
     LaunchedEffect(pagerState.settledPage, uiState.flipAnimationStyle) {
         if (pagerState.settledPage != lastSettledPage) {
@@ -289,7 +289,7 @@ fun FlipReadScreen(
                                         FlipAnimationStyle.FLIPBOARD -> {
                                             cameraDistance = 14f * density.density
                                             if (pageOffset >= 0f) {
-                                                // Active/outgoing card folds smoothly upward in 3D like Flipboard
+                                                // Active/outgoing card folds smoothly upward in 3D magazine fold
                                                 transformOrigin = TransformOrigin(0.5f, 0.20f)
                                                 rotationX = (pageOffset * 68f).coerceIn(0f, 88f)
                                                 val sc = (1f - pageOffset * 0.08f).coerceIn(0.86f, 1f)
@@ -323,7 +323,7 @@ fun FlipReadScreen(
                                         }
 
                                         FlipAnimationStyle.REELS -> {
-                                            // Silky Instagram Reels vertical momentum glide & subtle scale
+                                            // Silky vertical story-stream momentum glide & subtle scale
                                             val clamped = absOffset.coerceAtMost(1.2f)
                                             val sc = (1f - clamped * 0.045f).coerceIn(0.92f, 1f)
                                             scaleX = sc
@@ -1112,7 +1112,7 @@ private fun FlipFloatingStoryCard(
                 }
             }
 
-            // Realistic 3D fold shading overlay during active Flipboard / Flip Clock / Deck motion
+            // Realistic 3D fold shading overlay during active Magazine Fold / Flip Clock / Deck motion
             if (foldShadeFraction > 0.01f) {
                 Box(
                     modifier = Modifier

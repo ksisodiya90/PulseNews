@@ -1,9 +1,23 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+val keystoreProps = Properties().apply {
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use(::load)
+    }
+}
+
+fun resolveSigningProp(name: String): String? =
+    keystoreProps.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: project.findProperty(name)?.toString()?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.pulsenews.app"
@@ -13,8 +27,8 @@ android {
         applicationId = "com.pulsenews.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "14.0.0"
+        versionCode = 23
+        versionName = "15.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
@@ -31,11 +45,14 @@ android {
     signingConfigs {
         create("release") {
             val keystoreFile = rootProject.file("pulsenews-release.jks")
-            if (keystoreFile.exists()) {
+            val resolvedStorePass = resolveSigningProp("PULSENEWS_STORE_PASSWORD")
+            val resolvedKeyAlias = resolveSigningProp("PULSENEWS_KEY_ALIAS")
+            val resolvedKeyPass = resolveSigningProp("PULSENEWS_KEY_PASSWORD")
+            if (keystoreFile.exists() && resolvedStorePass != null && resolvedKeyAlias != null && resolvedKeyPass != null) {
                 storeFile = keystoreFile
-                storePassword = project.findProperty("PULSENEWS_STORE_PASSWORD")?.toString() ?: "pulsenews2026"
-                keyAlias = project.findProperty("PULSENEWS_KEY_ALIAS")?.toString() ?: "pulsenews"
-                keyPassword = project.findProperty("PULSENEWS_KEY_PASSWORD")?.toString() ?: "pulsenews2026"
+                storePassword = resolvedStorePass
+                keyAlias = resolvedKeyAlias
+                keyPassword = resolvedKeyPass
             }
         }
     }

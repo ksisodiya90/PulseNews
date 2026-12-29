@@ -513,10 +513,10 @@ fun ArticleReaderScreen(
                 if (!article.mediaVideoUrl.isNullOrBlank()) {
                     val videoUrl = article.mediaVideoUrl
                     val hostLabel = remember(videoUrl) {
-                        when {
-                            videoUrl.contains("youtube", true) || videoUrl.contains("youtu.be", true) -> "YouTube Video"
-                            videoUrl.contains("vimeo", true) -> "Vimeo Video"
-                            else -> "Embedded Video"
+                        if (videoUrl.contains("youtube", true) || videoUrl.contains("youtu.be", true) || videoUrl.contains("vimeo", true)) {
+                            "External Video"
+                        } else {
+                            "Embedded Video"
                         }
                     }
                     Surface(
@@ -2350,7 +2350,7 @@ private fun AnchoredWordLookupPopover(
 
                                             is WebLookupResult.NotFound -> {
                                                 Text(
-                                                    text = "No quick encyclopedia summary found for “$displayKeyWord”. Use Search Google below for live results.",
+                                                    text = "No quick encyclopedia summary found for “$displayKeyWord”. Use Search Web below for live results.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = cs.onSurfaceVariant
                                                 )
@@ -2387,7 +2387,7 @@ private fun AnchoredWordLookupPopover(
                         }
                     }
 
-                    // Cohesive Footer Actions: Search Google + Optional Read More
+                    // Cohesive Footer Actions: Search Web + Optional Read More
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2413,7 +2413,7 @@ private fun AnchoredWordLookupPopover(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Search Google",
+                                    text = "Search Web",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1

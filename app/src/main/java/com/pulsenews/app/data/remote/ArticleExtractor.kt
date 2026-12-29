@@ -29,8 +29,7 @@ class ArticleExtractor(
     private val client: OkHttpClient = RssNetworkService.defaultOkHttpClient()
 ) {
     companion object {
-        private const val MOBILE_UA =
-            "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private const val READER_UA = "Folio/15.0 (Android; RSS Reader)"
 
         private val UNLIKELY_PATTERN = Regex(
             "combx|comment|community|disqus|extra|foot|header|menu|remark|rss|shoutbox|sidebar|sponsor|ad-break|agegate|pagination|pager|popup|newsletter|promo|related|social|share|cookie|consent|breadcrumb|tag-list|links-block|sign-in|subscribe|paywall|outbrain|taboola",
@@ -42,13 +41,9 @@ class ArticleExtractor(
             RegexOption.IGNORE_CASE
         )
 
+        // Preserve copyright notices and publisher/photo attributions; strip only navigation/promo clutter
         private val BOILERPLATE_SENTENCE_PATTERN = Regex(
-            "^(sign up for|subscribe to|follow us on|read more:|also read:|watch:|listen:|copyright ©|all rights reserved|advertisement|getty images|reuters|share this article|more on this story|published\\s*[-–—:]|updated\\s*[-–—:]|photo credit:|file\\s*\\|\\s*photo)",
-            RegexOption.IGNORE_CASE
-        )
-
-        private val INLINE_CREDIT_PATTERN = Regex(
-            "(Photo Credit:|File\\s*\\|\\s*Photo|Getty Images\\s*$)",
+            "^(sign up for|subscribe to|follow us on|read more:|also read:|watch:|listen:|advertisement|share this article|more on this story|published\\s*[-–—:]|updated\\s*[-–—:])",
             RegexOption.IGNORE_CASE
         )
     }
@@ -58,7 +53,7 @@ class ArticleExtractor(
         runCatching {
             val request = Request.Builder()
                 .url(articleUrl)
-                .header("User-Agent", MOBILE_UA)
+                .header("User-Agent", READER_UA)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .build()
@@ -77,9 +72,12 @@ class ArticleExtractor(
     fun extractFromHtml(html: String, baseUrl: String): ExtractedArticle? {
         val doc = Jsoup.parse(html, baseUrl)
 
+        val jsonLd = extractJsonLdInfo(doc)
+        // Respect publisher paywalls: never extract or bypass subscriber-only content
+        if (jsonLd.isPaywalled) return null
+
         val heroImage = extractHeroImage(doc, baseUrl)
         val embeddedVideo = extractEmbeddedVideoUrl(doc, baseUrl)
-        val jsonLd = extractJsonLdInfo(doc)
         val author = extractAuthor(doc) ?: jsonLd.author
 
         // Clone before mutating DOM so metadata extraction stays intact
@@ -291,7 +289,6 @@ class ArticleExtractor(
                     val text = el.text().replace(Regex("\\s+"), " ").trim()
                     if (text.length < 25) continue
                     if (BOILERPLATE_SENTENCE_PATTERN.containsMatchIn(text)) continue
-                    if (text.length < 180 && INLINE_CREDIT_PATTERN.containsMatchIn(text)) continue
                     val linkLen = el.select("a").sumOf { it.text().length }
                     if (text.length < 80 && linkLen > text.length * 0.75) continue
                     if (seenText.add(text)) {
@@ -344,11 +341,16 @@ class ArticleExtractor(
             ?.takeIf { it.length in 2..80 && !it.startsWith("http", true) }
     }
 
-    private data class JsonLdInfo(val articleBody: String?, val author: String?)
+    private data class JsonLdInfo(
+        val articleBody: String?,
+        val author: String?,
+        val isPaywalled: Boolean = false
+    )
 
     private fun extractJsonLdInfo(doc: Document): JsonLdInfo {
         var bestBody: String? = null
         var foundAuthor: String? = null
+        var isPaywalled = false
         for (script in doc.select("script[type=application/ld+json]")) {
             val raw = script.data().trim()
             if (raw.isBlank()) continue
@@ -366,6 +368,21 @@ class ArticleExtractor(
                     }
                 }
                 for (obj in objects) {
+                    if (isMarkedPaywalled(obj.opt("isAccessibleForFree"))) {
+                        isPaywalled = true
+                    }
+                    val hasPart = obj.opt("hasPart")
+                    when (hasPart) {
+                        is JSONObject -> if (isMarkedPaywalled(hasPart.opt("isAccessibleForFree"))) isPaywalled = true
+                        is JSONArray -> {
+                            for (i in 0 until hasPart.length()) {
+                                val part = hasPart.optJSONObject(i)
+                                if (part != null && isMarkedPaywalled(part.opt("isAccessibleForFree"))) {
+                                    isPaywalled = true
+                                }
+                            }
+                        }
+                    }
                     val body = obj.optString("articleBody", "").trim()
                     if (body.length > (bestBody?.length ?: 0)) {
                         bestBody = body
@@ -376,7 +393,15 @@ class ArticleExtractor(
                 }
             }
         }
-        return JsonLdInfo(bestBody, foundAuthor)
+        return JsonLdInfo(bestBody, foundAuthor, isPaywalled)
+    }
+
+    private fun isMarkedPaywalled(value: Any?): Boolean {
+        return when (value) {
+            is Boolean -> !value
+            is String -> value.trim().equals("false", ignoreCase = true)
+            else -> false
+        }
     }
 
     private fun parseJsonLdAuthor(rawAuthor: Any?): String? {

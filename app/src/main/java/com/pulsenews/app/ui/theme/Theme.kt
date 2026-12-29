@@ -320,7 +320,7 @@ private fun irisDark() = darkColorScheme(
     surfaceContainerHighest = Color(0xFF373440)
 )
 
-// --- iPhone 15 Lineup Matte Grainy Pastel Themes (very dull, chalky, color-infused matte glass) ---
+// --- Matte Grainy Pastel Themes (soft, low-saturation matte glass palettes) ---
 
 private fun pastelPinkLight() = expressiveLightColorScheme().copy(
     primary = Color(0xFF916670),
