@@ -52,13 +52,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import com.pulsenews.app.data.local.ArticleEntity
 import com.pulsenews.app.ui.components.ActiveArticleTransform
+import com.pulsenews.app.ui.components.AudioHubBottomSheet
+import com.pulsenews.app.ui.components.AudioMiniPlayerBar
 import com.pulsenews.app.ui.components.DailyDigestAndArchiveSheet
 import com.pulsenews.app.ui.components.DynamicAmbientBackground
 import com.pulsenews.app.ui.components.ExpandableArticleContainerOverlay
@@ -68,7 +75,6 @@ import com.pulsenews.app.ui.components.FloatingActionPopoverItem
 import com.pulsenews.app.ui.components.FloatingNavDestination
 import com.pulsenews.app.ui.components.MarketWatchlistSheet
 import com.pulsenews.app.ui.components.TopicControlsSheet
-import com.pulsenews.app.ui.components.VoiceStudioBottomSheet
 import com.pulsenews.app.ui.components.rememberArticleBoundsRegistry
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.screens.ArticleReaderScreen
@@ -123,6 +129,7 @@ fun PulseNewsApp(
     var showDailyDigestSheet by rememberSaveable { mutableStateOf(false) }
     var showFlipStyleSheet by rememberSaveable { mutableStateOf(false) }
     var showVoiceStudioSheet by rememberSaveable { mutableStateOf(false) }
+    var audioHubInitialTab by rememberSaveable { mutableStateOf(0) }
     var sourcesActionPopoverExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Cross-Device Sync & OPML Storage Access Framework Launchers
@@ -431,7 +438,10 @@ fun PulseNewsApp(
                             onColorfulCardsChange = viewModel::setColorfulCards,
                             onDynamicBackgroundChange = viewModel::setDynamicBackground,
                             onMatteGrainChange = viewModel::setMatteGrainEnabled,
-                            onOpenVoiceStudio = { showVoiceStudioSheet = true },
+                            onOpenVoiceStudio = {
+                                audioHubInitialTab = if (audioController.isActive) 0 else 2
+                                showVoiceStudioSheet = true
+                            },
                             onShowMarketTickerChange = viewModel::setShowMarketTicker,
                             onOpenWatchlistSheet = { showWatchlistSheet = true },
                             onOpenTopicControls = { showTopicControlsSheet = true },
@@ -608,9 +618,39 @@ fun PulseNewsApp(
                         onLookupWord = viewModel::lookupDictionaryWord,
                         onLookupWebTerm = viewModel::lookupWebTerm,
                         onFontScaleChange = viewModel::setReaderFontScale,
-                        onAppFontFamilyChange = viewModel::setAppFontFamily
+                        onAppFontFamilyChange = viewModel::setAppFontFamily,
+                        onNotifyUser = viewModel::notifyUser
                     )
                 }
+            }
+
+            // Single Unified Global Floating Audio Mini-Pill (consistent across Today, Flip, Saved, Settings, Sources & Reader)
+            val audioMiniBottomPadding by animateDpAsState(
+                targetValue = when {
+                    activeArticleTransform != null -> 78.dp
+                    isTopLevel && chromeController.isVisible -> 86.dp
+                    currentRoute == ROUTE_SOURCES -> 82.dp
+                    else -> 16.dp
+                },
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "globalAudioMiniBottom"
+            )
+            AnimatedVisibility(
+                visible = audioController.isActive && !showVoiceStudioSheet,
+                enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = audioMiniBottomPadding)
+            ) {
+                AudioMiniPlayerBar(
+                    audioController = audioController,
+                    onOpenHub = {
+                        audioHubInitialTab = 0
+                        showVoiceStudioSheet = true
+                    }
+                )
             }
 
             SnackbarHost(
@@ -618,7 +658,15 @@ fun PulseNewsApp(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (isTopLevel || activeArticleTransform != null) 88.dp else 24.dp, start = 16.dp, end = 16.dp)
+                    .padding(
+                        bottom = when {
+                            audioController.isActive && !showVoiceStudioSheet -> audioMiniBottomPadding + 68.dp
+                            isTopLevel || activeArticleTransform != null -> 88.dp
+                            else -> 24.dp
+                        },
+                        start = 16.dp,
+                        end = 16.dp
+                    )
             )
         }
     }
@@ -674,8 +722,34 @@ fun PulseNewsApp(
     }
 
     if (showVoiceStudioSheet) {
-        VoiceStudioBottomSheet(
+        AudioHubBottomSheet(
             audioController = audioController,
+            initialTab = audioHubInitialTab,
+            onOpenPlayingArticle = { articleId ->
+                viewModel.markArticleRead(articleId)
+                activeArticleTransform = ActiveArticleTransform(
+                    articleId = articleId,
+                    fallbackRect = boundsRegistry.get(articleId),
+                    sourceCornerDp = 26f
+                )
+            },
+            onPlayDailyBriefing = if (uiState.quickDigest.isNotEmpty()) {
+                {
+                    val digest = uiState.quickDigest
+                    val script = buildList {
+                        add("Here is your Folio daily briefing with ${digest.size} top stories.")
+                        digest.forEachIndexed { idx, item ->
+                            add("Story ${idx + 1}, from ${item.article.sourceTitle}. ${item.article.title}. ${item.conciseSummary}")
+                        }
+                        add("That wraps up your daily briefing.")
+                    }
+                    audioController.startNarration(
+                        title = "Daily Audio Briefing",
+                        paragraphs = script,
+                        subtitle = "Daily Briefing · ${digest.size} stories"
+                    )
+                }
+            } else null,
             onDismiss = { showVoiceStudioSheet = false }
         )
     }

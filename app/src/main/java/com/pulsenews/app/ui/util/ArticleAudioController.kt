@@ -45,6 +45,22 @@ data class SpeechSegment(
     val isParagraphEnd: Boolean
 )
 
+data class AudioQueueItem(
+    val id: String,
+    val articleId: Long? = null,
+    val title: String,
+    val subtitle: String = "Article Narration",
+    val paragraphs: List<String>
+)
+
+enum class SleepTimerOption(val label: String, val minutes: Int?) {
+    OFF("Off", null),
+    MIN_5("5m", 5),
+    MIN_15("15m", 15),
+    MIN_30("30m", 30),
+    END_OF_STORY("End", 0)
+}
+
 /**
  * Pure-Kotlin speech normalizer that cleans news shorthand, currency symbols, abbreviations,
  * and long paragraphs into smooth, anchor-paced sentence utterances with natural breathing pauses.
@@ -167,11 +183,23 @@ class ArticleAudioController(context: Context) {
         private set
     var isActive by mutableStateOf(false)
         private set
+    var currentArticleId by mutableStateOf<Long?>(null)
+        private set
     var currentTitle by mutableStateOf("")
+        private set
+    var currentSubtitle by mutableStateOf("Article Narration")
         private set
     var currentSegmentIndex by mutableIntStateOf(0)
         private set
     var totalSegments by mutableIntStateOf(0)
+        private set
+    var currentSegmentText by mutableStateOf("")
+        private set
+    var queue by mutableStateOf<List<AudioQueueItem>>(emptyList())
+        private set
+    var sleepTimerOption by mutableStateOf(SleepTimerOption.OFF)
+        private set
+    var sleepTimerRemainingSec by mutableIntStateOf(0)
         private set
     var speechRate by mutableFloatStateOf(prefs.getFloat(KEY_SPEECH_RATE, 0.98f).coerceIn(0.75f, 1.85f))
         private set
@@ -190,6 +218,38 @@ class ArticleAudioController(context: Context) {
         get() = if (totalSegments <= 0) 0f
         else ((currentSegmentIndex + 1).toFloat() / totalSegments.toFloat()).coerceIn(0f, 1f)
 
+    val sleepTimerBadge: String?
+        get() = when (sleepTimerOption) {
+            SleepTimerOption.OFF -> null
+            SleepTimerOption.END_OF_STORY -> "End"
+            else -> {
+                val mins = sleepTimerRemainingSec / 60
+                val secs = sleepTimerRemainingSec % 60
+                String.format(Locale.US, "%d:%02d", mins, secs)
+            }
+        }
+
+    private val sleepTimerTicker = object : Runnable {
+        override fun run() {
+            val mins = sleepTimerOption.minutes ?: return
+            if (mins <= 0) return
+            if (sleepTimerRemainingSec <= 1) {
+                sleepTimerRemainingSec = 0
+                sleepTimerOption = SleepTimerOption.OFF
+                if (isPlaying) {
+                    isPlaying = false
+                    tts?.stop()
+                    abandonAudioFocus()
+                }
+                return
+            }
+            if (isPlaying) {
+                sleepTimerRemainingSec -= 1
+            }
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS,
@@ -204,7 +264,7 @@ class ArticleAudioController(context: Context) {
         }
     }
 
-    /** Pre-loads available device TTS neural voices so the Voice Studio Picker is populated right away. */
+    /** Pre-loads available device TTS neural voices so the Audio Hub Voice Studio is populated right away. */
     fun loadAvailableVoices() {
         if (isInitialized && availableVoices.isNotEmpty()) return
         isLoadingVoices = true
@@ -240,7 +300,7 @@ class ArticleAudioController(context: Context) {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
                         val id = utteranceId ?: return
-                        if (id.startsWith("preview_")) return
+                        if (id.startsWith("preview_") || id.startsWith("dict_word_")) return
                         val finishedIdx = when {
                             id.startsWith("pause_") -> id.removePrefix("pause_").toIntOrNull()
                             id.startsWith("seg_end_") -> id.removePrefix("seg_end_").toIntOrNull()
@@ -252,10 +312,21 @@ class ArticleAudioController(context: Context) {
                             val nextIdx = finishedIdx + 1
                             if (nextIdx < segments.size) {
                                 currentSegmentIndex = nextIdx
+                                currentSegmentText = segments.getOrNull(nextIdx)?.text.orEmpty()
                                 speakSegment(nextIdx)
+                            } else if (sleepTimerOption == SleepTimerOption.END_OF_STORY) {
+                                sleepTimerOption = SleepTimerOption.OFF
+                                sleepTimerRemainingSec = 0
+                                isPlaying = false
+                                currentSegmentIndex = 0
+                                currentSegmentText = segments.firstOrNull()?.text.orEmpty()
+                                abandonAudioFocus()
+                            } else if (queue.isNotEmpty()) {
+                                playFromQueue(0)
                             } else {
                                 isPlaying = false
                                 currentSegmentIndex = 0
+                                currentSegmentText = segments.firstOrNull()?.text.orEmpty()
                                 abandonAudioFocus()
                             }
                         }
@@ -264,7 +335,9 @@ class ArticleAudioController(context: Context) {
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
                         mainHandler.post {
-                            if (utteranceId?.startsWith("preview_") != true) {
+                            if (utteranceId?.startsWith("preview_") != true &&
+                                utteranceId?.startsWith("dict_word_") != true
+                            ) {
                                 isPlaying = false
                                 abandonAudioFocus()
                             }
@@ -322,7 +395,7 @@ class ArticleAudioController(context: Context) {
             voice to Triple(score, isHd, isOffline)
         }.sortedByDescending { it.second.first }
 
-        // Group clean friendly labels by region (e.g. "Indian English · Voice 1")
+        // Group clean friendly labels by region (e.g. "Indian English · Studio 1")
         val regionCounters = mutableMapOf<String, Int>()
         val options = mutableListOf<NarrationVoiceOption>()
         val map = mutableMapOf<String, Voice>()
@@ -389,6 +462,9 @@ class ArticleAudioController(context: Context) {
     }
 
     fun previewVoice(option: NarrationVoiceOption) {
+        if (isPlaying) {
+            isPlaying = false
+        }
         ensureEngine {
             val engine = tts ?: return@ensureEngine
             val voice = voiceMap[option.id]
@@ -421,19 +497,102 @@ class ArticleAudioController(context: Context) {
         }
     }
 
-    fun startNarration(title: String, paragraphs: List<String>, startIndex: Int = 0) {
+    fun setSleepTimer(option: SleepTimerOption) {
+        mainHandler.removeCallbacks(sleepTimerTicker)
+        sleepTimerOption = option
+        val mins = option.minutes
+        if (mins != null && mins > 0) {
+            sleepTimerRemainingSec = mins * 60
+            mainHandler.postDelayed(sleepTimerTicker, 1000L)
+        } else {
+            sleepTimerRemainingSec = 0
+        }
+    }
+
+    fun startNarration(
+        title: String,
+        paragraphs: List<String>,
+        startIndex: Int = 0,
+        articleId: Long? = null,
+        subtitle: String = "Article Narration"
+    ) {
         val prepared = SpeechTextNormalizer.splitIntoNaturalSegments(paragraphs)
         if (prepared.isEmpty()) return
         segments = prepared
         totalSegments = prepared.size
+        currentArticleId = articleId
         currentTitle = title
-        currentSegmentIndex = startIndex.coerceIn(0, prepared.lastIndex)
+        currentSubtitle = subtitle
+        val clampedIndex = startIndex.coerceIn(0, prepared.lastIndex)
+        currentSegmentIndex = clampedIndex
+        currentSegmentText = prepared[clampedIndex].text
         isActive = true
         isPlaying = true
         requestAudioFocus()
         ensureEngine {
             applySelectedVoiceAndTuning()
             speakSegment(currentSegmentIndex)
+        }
+    }
+
+    /**
+     * Adds a story to Up Next. If nothing is currently playing, starts playing immediately.
+     * Returns true if added to queue (or started), false if already present in queue or playing.
+     */
+    fun enqueue(item: AudioQueueItem): Boolean {
+        if (!isActive) {
+            startNarration(
+                title = item.title,
+                paragraphs = item.paragraphs,
+                articleId = item.articleId,
+                subtitle = item.subtitle
+            )
+            return true
+        }
+        val alreadyPlaying = (item.articleId != null && item.articleId == currentArticleId) ||
+            item.title.equals(currentTitle, ignoreCase = true)
+        val alreadyQueued = queue.any { existing ->
+            (item.articleId != null && existing.articleId == item.articleId) ||
+                existing.id == item.id ||
+                existing.title.equals(item.title, ignoreCase = true)
+        }
+        if (alreadyPlaying || alreadyQueued) return false
+        queue = queue + item
+        return true
+    }
+
+    fun isArticleQueued(articleId: Long): Boolean {
+        return queue.any { it.articleId == articleId }
+    }
+
+    fun playFromQueue(index: Int) {
+        if (index !in queue.indices) return
+        val target = queue[index]
+        queue = queue.toMutableList().apply { removeAt(index) }
+        startNarration(
+            title = target.title,
+            paragraphs = target.paragraphs,
+            articleId = target.articleId,
+            subtitle = target.subtitle
+        )
+    }
+
+    fun removeFromQueue(index: Int) {
+        if (index !in queue.indices) return
+        queue = queue.toMutableList().apply { removeAt(index) }
+    }
+
+    fun clearQueue() {
+        queue = emptyList()
+    }
+
+    fun seekToSegment(index: Int) {
+        if (!isActive || segments.isEmpty()) return
+        val target = index.coerceIn(0, segments.lastIndex)
+        currentSegmentIndex = target
+        currentSegmentText = segments[target].text
+        if (isPlaying) {
+            speakSegment(target)
         }
     }
 
@@ -455,20 +614,16 @@ class ArticleAudioController(context: Context) {
 
     fun skipNext() {
         if (!isActive || segments.isEmpty()) return
-        val next = (currentSegmentIndex + 1).coerceAtMost(segments.lastIndex)
-        currentSegmentIndex = next
-        if (isPlaying) {
-            speakSegment(next)
+        if (currentSegmentIndex < segments.lastIndex) {
+            seekToSegment(currentSegmentIndex + 1)
+        } else if (queue.isNotEmpty()) {
+            playFromQueue(0)
         }
     }
 
     fun skipPrevious() {
         if (!isActive || segments.isEmpty()) return
-        val prev = (currentSegmentIndex - 1).coerceAtLeast(0)
-        currentSegmentIndex = prev
-        if (isPlaying) {
-            speakSegment(prev)
-        }
+        seekToSegment((currentSegmentIndex - 1).coerceAtLeast(0))
     }
 
     fun cycleSpeed() {
@@ -480,6 +635,10 @@ class ArticleAudioController(context: Context) {
     fun pronounceWord(word: String) {
         val clean = word.trim()
         if (clean.isBlank()) return
+        // Cleanly pause active narration so playback state never drifts out of sync
+        if (isPlaying) {
+            isPlaying = false
+        }
         requestAudioFocus()
         ensureEngine {
             applySelectedVoiceAndTuning()
@@ -492,16 +651,22 @@ class ArticleAudioController(context: Context) {
     }
 
     fun stop() {
+        mainHandler.removeCallbacks(sleepTimerTicker)
+        sleepTimerOption = SleepTimerOption.OFF
+        sleepTimerRemainingSec = 0
         isPlaying = false
         isActive = false
         pendingAction = null
+        currentArticleId = null
         currentSegmentIndex = 0
+        currentSegmentText = ""
         tts?.stop()
         abandonAudioFocus()
     }
 
     fun release() {
         stop()
+        clearQueue()
         tts?.shutdown()
         tts = null
         isInitialized = false

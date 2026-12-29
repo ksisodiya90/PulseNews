@@ -672,18 +672,30 @@ private fun variableFontFamily(@FontRes resId: Int, maxWeight: Int = 800): FontF
     Font(resId = resId, weight = FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(maxWeight)))
 )
 
+private val InterFamily by lazy { variableFontFamily(R.font.font_inter, maxWeight = 800) }
+private val AtkinsonFamily by lazy { variableFontFamily(R.font.font_atkinson, maxWeight = 800) }
+private val LexendFamily by lazy { variableFontFamily(R.font.font_lexend, maxWeight = 800) }
+private val DmSansFamily by lazy { variableFontFamily(R.font.font_dm_sans, maxWeight = 800) }
 private val PlusJakartaFamily by lazy { variableFontFamily(R.font.font_plus_jakarta, maxWeight = 800) }
+private val SpaceGroteskFamily by lazy { variableFontFamily(R.font.font_space_grotesk, maxWeight = 700) }
+private val LiterataFamily by lazy { variableFontFamily(R.font.font_literata, maxWeight = 800) }
+private val SourceSerifFamily by lazy { variableFontFamily(R.font.font_source_serif, maxWeight = 800) }
 private val NewsreaderFamily by lazy { variableFontFamily(R.font.font_newsreader, maxWeight = 800) }
 private val LoraFamily by lazy { variableFontFamily(R.font.font_lora, maxWeight = 700) }
-private val SpaceGroteskFamily by lazy { variableFontFamily(R.font.font_space_grotesk, maxWeight = 700) }
 private val JetBrainsMonoFamily by lazy { variableFontFamily(R.font.font_jetbrains_mono, maxWeight = 800) }
 
 fun resolveAppFontFamily(appFontFamily: AppFontFamily): FontFamily = when (appFontFamily) {
     AppFontFamily.SYSTEM -> FontFamily.Default
+    AppFontFamily.INTER -> InterFamily
+    AppFontFamily.ATKINSON -> AtkinsonFamily
+    AppFontFamily.LEXEND -> LexendFamily
+    AppFontFamily.DM_SANS -> DmSansFamily
     AppFontFamily.PLUS_JAKARTA -> PlusJakartaFamily
+    AppFontFamily.SPACE_GROTESK -> SpaceGroteskFamily
+    AppFontFamily.LITERATA -> LiterataFamily
+    AppFontFamily.SOURCE_SERIF -> SourceSerifFamily
     AppFontFamily.NEWSREADER -> NewsreaderFamily
     AppFontFamily.LORA -> LoraFamily
-    AppFontFamily.SPACE_GROTESK -> SpaceGroteskFamily
     AppFontFamily.JETBRAINS_MONO -> JetBrainsMonoFamily
 }
 

@@ -70,6 +70,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.AutoStories
@@ -160,13 +161,13 @@ import com.pulsenews.app.data.remote.WordLookupHelper
 import com.pulsenews.app.data.remote.WordSpan
 import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
 import com.pulsenews.app.domain.model.AppFontFamily
-import com.pulsenews.app.ui.components.AudioMiniPlayerBar
 import com.pulsenews.app.ui.components.HeaderPillIconButton
 import com.pulsenews.app.ui.components.rememberScrollChromeController
 import com.pulsenews.app.ui.theme.PlayfulPalette
 import com.pulsenews.app.ui.theme.bouncyClickable
 import com.pulsenews.app.ui.theme.resolveAppFontFamily
 import com.pulsenews.app.ui.util.ArticleAudioController
+import com.pulsenews.app.ui.util.AudioQueueItem
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.util.rememberAdaptiveImageModel
 import kotlinx.coroutines.launch
@@ -192,6 +193,7 @@ fun ArticleReaderScreen(
     onLookupWebTerm: suspend (term: String, articleContext: String) -> WebLookupResult,
     onFontScaleChange: (Float) -> Unit,
     onAppFontFamilyChange: (AppFontFamily) -> Unit,
+    onNotifyUser: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -995,7 +997,7 @@ fun ArticleReaderScreen(
                 }
             }
 
-            // Bottom area: Floating Audio Mini-Player (if narrating) + Auto-Hiding Reader Pill
+            // Bottom area: Auto-Hiding Material 3 Expressive Reader Pill
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1004,10 +1006,6 @@ fun ArticleReaderScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AnimatedVisibility(visible = audioController.isActive) {
-                    AudioMiniPlayerBar(audioController = audioController)
-                }
-
                 AnimatedVisibility(
                     visible = chromeController.isVisible,
                     enter = slideInVertically(animationSpec = spatialSpring) { it + 80 } + fadeIn(effectsSpring),
@@ -1031,22 +1029,50 @@ fun ArticleReaderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 // Native Offline Audio Narration trigger
+                                val isPlayingThisArticle = audioController.isActive &&
+                                    (audioController.currentArticleId == article.id || audioController.currentTitle == article.title)
                                 IconButton(
                                     onClick = {
-                                        if (audioController.isActive && audioController.currentTitle == article.title) {
+                                        if (isPlayingThisArticle) {
                                             audioController.togglePlayPause()
                                         } else {
                                             audioController.startNarration(
                                                 title = article.title,
-                                                paragraphs = narrationParagraphs
+                                                paragraphs = narrationParagraphs,
+                                                articleId = article.id,
+                                                subtitle = article.sourceTitle
                                             )
                                         }
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                        contentDescription = "Listen to article (offline audio)"
+                                        contentDescription = if (isPlayingThisArticle) "Play or pause narration" else "Listen to article (offline audio)"
                                     )
+                                }
+
+                                // 1-tap Add to Listen Queue when another story is currently playing
+                                if (audioController.isActive && !isPlayingThisArticle) {
+                                    val alreadyQueued = audioController.isArticleQueued(article.id)
+                                    IconButton(
+                                        onClick = {
+                                            val added = audioController.enqueue(
+                                                AudioQueueItem(
+                                                    id = "art_${article.id}",
+                                                    articleId = article.id,
+                                                    title = article.title,
+                                                    subtitle = article.sourceTitle,
+                                                    paragraphs = narrationParagraphs
+                                                )
+                                            )
+                                            onNotifyUser(if (added) "Added to Listen Queue" else "Already in Listen Queue")
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = if (alreadyQueued) "Queued" else "Add to Listen Queue"
+                                        )
+                                    }
                                 }
 
                                 IconButton(onClick = { showTypographySheet = true }) {
@@ -1188,12 +1214,14 @@ fun ArticleReaderScreen(
             onDismissRequest = { showTypographySheet = false },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
+            val groupedFonts = remember { AppFontFamily.entries.groupBy { it.styleGroup } }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "Reader Typography",
@@ -1222,26 +1250,39 @@ fun ArticleReaderScreen(
                     text = "App Font (Applies Everywhere)",
                     style = MaterialTheme.typography.titleSmall
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppFontFamily.entries.chunked(2).forEach { rowFonts ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowFonts.forEach { fontOption ->
-                                val selected = appFontFamily == fontOption
-                                TonalToggleButton(
-                                    checked = selected,
-                                    onCheckedChange = { onAppFontFamilyChange(fontOption) },
-                                    shapes = ToggleButtonDefaults.shapes(),
-                                    modifier = Modifier.weight(1f)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    groupedFonts.forEach { (groupTitle, fonts) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(
+                                text = groupTitle.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            fonts.chunked(2).forEach { rowFonts ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = fontOption.label,
-                                        fontFamily = resolveAppFontFamily(fontOption),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    rowFonts.forEach { fontOption ->
+                                        val selected = appFontFamily == fontOption
+                                        TonalToggleButton(
+                                            checked = selected,
+                                            onCheckedChange = { onAppFontFamilyChange(fontOption) },
+                                            shapes = ToggleButtonDefaults.shapes(),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = fontOption.label,
+                                                fontFamily = resolveAppFontFamily(fontOption),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    repeat(2 - rowFonts.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }

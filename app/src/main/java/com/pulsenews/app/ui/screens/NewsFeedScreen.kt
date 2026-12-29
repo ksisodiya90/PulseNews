@@ -126,7 +126,6 @@ import androidx.compose.ui.text.input.ImeAction
 import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.MarketQuote
 import com.pulsenews.app.domain.model.MarketWatchItem
-import com.pulsenews.app.ui.components.AudioMiniPlayerBar
 import com.pulsenews.app.ui.components.CompareCoverageSheet
 import com.pulsenews.app.ui.components.MarketQuoteDetailSheet
 import com.pulsenews.app.ui.components.MarketTickerStrip
@@ -611,16 +610,6 @@ fun NewsFeedScreen(
                     )
                 }
             }
-        }
-
-        // Floating Audio Mini-Player above bottom dock when narrating a Daily Briefing
-        AnimatedVisibility(
-            visible = audioController.isActive,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 86.dp)
-        ) {
-            AudioMiniPlayerBar(audioController = audioController)
         }
 
         // Clean, theme-unified Floating Header with Feed Controls, Refresh & Settings buttons

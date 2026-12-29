@@ -257,11 +257,28 @@ class NewsIntelligenceAndSyncTest {
     }
 
     @Test
-    fun appFontFamilyCatalogHasSixDistinctOptions() {
+    fun appFontFamilyCatalogHasTwelveReadableGroupedOptionsAndAudioModels() {
         val fonts = com.pulsenews.app.domain.model.AppFontFamily.entries
-        assertEquals(6, fonts.size)
-        assertEquals(6, fonts.map { it.label }.distinct().size)
-        assertTrue(fonts.all { it.tagline.isNotBlank() })
+        assertEquals(12, fonts.size)
+        assertEquals(12, fonts.map { it.label }.distinct().size)
+        assertTrue(fonts.all { it.tagline.isNotBlank() && it.styleGroup.isNotBlank() })
+        assertTrue(com.pulsenews.app.domain.model.AppFontFamily.INTER in fonts)
+        assertTrue(com.pulsenews.app.domain.model.AppFontFamily.ATKINSON in fonts)
+        assertTrue(com.pulsenews.app.domain.model.AppFontFamily.LEXEND in fonts)
+        assertTrue(com.pulsenews.app.domain.model.AppFontFamily.LITERATA in fonts)
+        assertTrue(com.pulsenews.app.domain.model.AppFontFamily.SOURCE_SERIF in fonts)
+
+        val timers = com.pulsenews.app.ui.util.SleepTimerOption.entries
+        assertEquals(5, timers.size)
+        val queueItem = com.pulsenews.app.ui.util.AudioQueueItem(
+            id = "art_42",
+            articleId = 42L,
+            title = "RBI Holds Repo Rate Steady",
+            subtitle = "Livemint",
+            paragraphs = listOf("RBI held the benchmark repo rate steady.")
+        )
+        assertEquals(42L, queueItem.articleId)
+        assertEquals("Livemint", queueItem.subtitle)
     }
 
     @Test

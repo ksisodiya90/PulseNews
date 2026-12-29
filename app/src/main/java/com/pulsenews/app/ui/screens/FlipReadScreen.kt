@@ -99,7 +99,6 @@ import com.pulsenews.app.domain.engine.NewsIntelligenceEngine
 import com.pulsenews.app.domain.engine.StoryCluster
 import com.pulsenews.app.domain.model.FlipAnimationStyle
 import com.pulsenews.app.ui.components.ArticleBoundsRegistry
-import com.pulsenews.app.ui.components.AudioMiniPlayerBar
 import com.pulsenews.app.ui.components.CompareCoverageSheet
 import com.pulsenews.app.ui.components.ExpressiveEmptyState
 import com.pulsenews.app.ui.components.ExpressiveSourceAvatar
@@ -388,18 +387,6 @@ fun FlipReadScreen(
                     }
                 }
             }
-        }
-
-        // Floating Audio Mini-Player above bottom dock when narrating
-        AnimatedVisibility(
-            visible = audioController.isActive,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 86.dp)
-        ) {
-            AudioMiniPlayerBar(audioController = audioController)
         }
     }
 
@@ -1018,7 +1005,9 @@ private fun FlipFloatingStoryCard(
                                                 paragraphs = listOf(
                                                     "${article.sourceTitle}. ${article.title}.",
                                                     briefText.ifBlank { article.summary }
-                                                )
+                                                ),
+                                                articleId = article.id,
+                                                subtitle = article.sourceTitle
                                             )
                                         }
                                     }

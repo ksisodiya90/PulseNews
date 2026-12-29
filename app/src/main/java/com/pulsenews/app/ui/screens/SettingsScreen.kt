@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -406,28 +407,83 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = "App Font (Applies Everywhere)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "App Font (Applies Everywhere)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${AppFontFamily.entries.size} fonts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppFontFamily.entries.chunked(2).forEach { rowFonts ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowFonts.forEach { fontOption ->
-                                    SettingsFontOptionCard(
-                                        fontOption = fontOption,
-                                        selected = uiState.appFontFamily == fontOption,
-                                        onClick = { onFontFamilySelected(fontOption) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(2 - rowFonts.size) {
-                                    Spacer(Modifier.weight(1f))
+
+                    // Live Reading Preview Card in the currently selected font
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "LIVE PREVIEW · ${uiState.appFontFamily.label.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Clear headlines & calm long-form reading.",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Every headline, card, button, and article across Folio switches instantly to match your reading comfort.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    val groupedFonts = remember { AppFontFamily.entries.groupBy { it.styleGroup } }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        groupedFonts.forEach { (groupTitle, fonts) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = groupTitle.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                fonts.chunked(2).forEach { rowFonts ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowFonts.forEach { fontOption ->
+                                            SettingsFontOptionCard(
+                                                fontOption = fontOption,
+                                                selected = uiState.appFontFamily == fontOption,
+                                                onClick = { onFontFamilySelected(fontOption) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        repeat(2 - rowFonts.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -574,8 +630,8 @@ fun SettingsScreen(
                         icon = Icons.Rounded.RecordVoiceOver,
                         badgeStart = Color(0xFF4F46E5),
                         badgeEnd = Color(0xFF0EA5E9),
-                        title = "Audio Voice Studio",
-                        subtitle = "$activeVoiceLabel · Pick smoother HD voices, warmth & speed",
+                        title = "Audio Hub & Voice Studio",
+                        subtitle = "$activeVoiceLabel · Player, Queue, Sleep Timer & HD Voices",
                         onClick = onOpenVoiceStudio
                     )
 

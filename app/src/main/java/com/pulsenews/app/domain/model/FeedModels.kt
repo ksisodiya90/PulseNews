@@ -39,14 +39,21 @@ enum class AppColorPalette(
 
 enum class AppFontFamily(
     val label: String,
-    val tagline: String
+    val tagline: String,
+    val styleGroup: String
 ) {
-    SYSTEM("System", "Native Android default"),
-    PLUS_JAKARTA("Plus Jakarta", "Modern geometric sans"),
-    NEWSREADER("Newsreader", "Editorial newspaper serif"),
-    LORA("Lora", "Warm literary book serif"),
-    SPACE_GROTESK("Space Grotesk", "Crisp neo-grotesque"),
-    JETBRAINS_MONO("JetBrains Mono", "Clean technical mono")
+    SYSTEM("System", "Native Android default", "Easy-Read Sans"),
+    INTER("Inter", "Crisp screen readability", "Easy-Read Sans"),
+    ATKINSON("Atkinson", "Hyperlegible, low eye strain", "Easy-Read Sans"),
+    LEXEND("Lexend", "Tuned for effortless flow", "Easy-Read Sans"),
+    DM_SANS("DM Sans", "Airy, friendly modern sans", "Easy-Read Sans"),
+    PLUS_JAKARTA("Plus Jakarta", "Balanced geometric sans", "Easy-Read Sans"),
+    SPACE_GROTESK("Space Grotesk", "Clean neo-grotesque", "Easy-Read Sans"),
+    LITERATA("Literata", "Digital book reading serif", "Editorial Serif"),
+    SOURCE_SERIF("Source Serif 4", "Clear magazine & news serif", "Editorial Serif"),
+    NEWSREADER("Newsreader", "Classic newspaper serif", "Editorial Serif"),
+    LORA("Lora", "Warm literary serif", "Editorial Serif"),
+    JETBRAINS_MONO("JetBrains Mono", "Clean technical mono", "Technical")
 }
 
 enum class FeedLayoutMode(val label: String) {
