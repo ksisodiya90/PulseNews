@@ -487,4 +487,69 @@ class NewsIntelligenceAndSyncTest {
         """.trimIndent()
         assertEquals("Inflation", service.pickBestWikipediaTitleFromSearchJson(hijackSearchJson, "inflation", inflationContext))
     }
+
+    @Test
+    fun webLookupFiltersMoviesSongsAndBooksUnlessExplicitlyRequested() {
+        val service = com.pulsenews.app.data.remote.DictionaryService()
+
+        // Looking up "Gravity" MUST skip films, songs, and novels and pick the physics concept
+        val mediaHeavySearchJson = """
+            {
+              "query": {
+                "search": [
+                  {
+                    "title": "Gravity (2013 film)",
+                    "snippet": "Gravity is a 2013 science fiction thriller film directed by Alfonso Cuaron."
+                  },
+                  {
+                    "title": "Gravity (John Mayer song)",
+                    "snippet": "Gravity is a song by American rock musician John Mayer released as a single."
+                  },
+                  {
+                    "title": "Gravity (novel)",
+                    "snippet": "Gravity is a 1999 medical thriller novel by Tess Gerritsen."
+                  },
+                  {
+                    "title": "Gravity",
+                    "snippet": "Gravity is a fundamental interaction which causes mutual attraction between all things with mass."
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals("Gravity", service.pickBestWikipediaTitleFromSearchJson(mediaHeavySearchJson, "Gravity", emptySet()))
+
+        // When only media exists and user did NOT ask for a movie/song/book, reject it instead of showing a movie!
+        val movieOnlyJson = """
+            {
+              "query": {
+                "search": [
+                  {
+                    "title": "Inception",
+                    "snippet": "Inception is a 2010 science fiction action film written and directed by Christopher Nolan."
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals(null, service.pickBestWikipediaTitleFromSearchJson(movieOnlyJson, "Inception", emptySet()))
+
+        // When user explicitly types "Inception movie", allow returning the movie!
+        assertTrue(service.userExplicitlyAskedForMedia("Inception movie"))
+        assertEquals("Inception", service.pickBestWikipediaTitleFromSearchJson(movieOnlyJson, "Inception movie", emptySet()))
+
+        val movieEntry = com.pulsenews.app.data.remote.WebLookupEntry(
+            title = "Inception",
+            subtitle = "2010 film by Christopher Nolan",
+            summary = "Inception is a 2010 science fiction action film written and directed by Christopher Nolan."
+        )
+        assertTrue(service.isEntertainmentMediaEntry(movieEntry))
+
+        val exchangeEntry = com.pulsenews.app.data.remote.WebLookupEntry(
+            title = "Multi Commodity Exchange",
+            subtitle = "Indian commodity derivatives exchange",
+            summary = "Multi Commodity Exchange of India Limited (MCX) is a commodity exchange based in India."
+        )
+        assertTrue(!service.isEntertainmentMediaEntry(exchangeEntry))
+    }
 }

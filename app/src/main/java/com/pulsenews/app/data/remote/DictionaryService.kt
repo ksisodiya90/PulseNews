@@ -557,7 +557,7 @@ class DictionaryService(
         data class Unresolved(val hadNetworkError: Boolean) : Phase1Outcome
     }
 
-    // --- Exact-First + Relevance-Gated Wikipedia & DuckDuckGo Web Lookup ---
+    // --- Exact-First + Relevance-Gated + Media-Filtered Wikipedia & DuckDuckGo Web Lookup ---
 
     private fun fetchFromWikipediaExactOrRelevant(
         term: String,
@@ -565,8 +565,10 @@ class DictionaryService(
         isAcronym: Boolean
     ): FetchOutcome<WebLookupEntry> {
         return try {
+            val allowMedia = userExplicitlyAskedForMedia(term)
+
             // 1. Direct exact Wikipedia summary first (zero chance of unrelated articles!)
-            // For short ALL-CAPS acronyms (e.g. MCX), skip direct summary if it's a disambiguation or Roman numeral.
+            // Skip if it's a trivial Roman numeral/ISO page for an acronym, OR a movie/song/book when user didn't ask for media.
             val directOutcome = fetchWikipediaSummaryByTitle(term)
             if (directOutcome is FetchOutcome.Hit) {
                 val entry = directOutcome.value
@@ -574,20 +576,22 @@ class DictionaryService(
                     entry.summary.contains("roman numeral", ignoreCase = true) ||
                         entry.title.startsWith("ISO ", ignoreCase = true)
                     )
-                if (!looksTrivialAcronym && isSummaryRelevantToTerm(entry, term)) {
+                val blockedMedia = !allowMedia && isEntertainmentMediaEntry(entry)
+                if (!looksTrivialAcronym && !blockedMedia && isSummaryRelevantToTerm(entry, term)) {
                     return directOutcome
                 }
             }
 
-            // 2. Search Wikipedia using ONLY the user's exact word/phrase
+            // 2. Search Wikipedia using ONLY the user's exact word/phrase (filtering out movies/songs/books unless requested)
             var bestTitle = searchBestWikipediaTitle(
                 query = term,
                 originalTerm = term,
                 contextKeywords = contextKeywords
             )
 
-            // 3. ONLY for ambiguous ALL-CAPS acronyms (like MCX) where bare search had no relevant non-disambig hit,
-            // try ONE context-assisted search while still enforcing strict relevance to the acronym itself!
+            // 3. Invisible fallback if bare search only surfaced disambiguation or entertainment media:
+            //    - Acronyms: pair with top context keyword (e.g. MCX + gold)
+            //    - Normal words/phrases: silently bias toward real-world concept/meaning without changing UI input
             if (bestTitle == null && isAcronym && contextKeywords.isNotEmpty()) {
                 val hint = contextKeywords.first()
                 bestTitle = searchBestWikipediaTitle(
@@ -595,12 +599,21 @@ class DictionaryService(
                     originalTerm = term,
                     contextKeywords = contextKeywords
                 )
+            } else if (bestTitle == null && !isAcronym && !allowMedia) {
+                bestTitle = searchBestWikipediaTitle(
+                    query = "$term meaning",
+                    originalTerm = term,
+                    contextKeywords = emptySet()
+                )
             }
 
             if (bestTitle == null) return FetchOutcome.NotFound
 
             val summaryOutcome = fetchWikipediaSummaryByTitle(bestTitle)
-            if (summaryOutcome is FetchOutcome.Hit && isSummaryRelevantToTerm(summaryOutcome.value, term)) {
+            if (summaryOutcome is FetchOutcome.Hit &&
+                isSummaryRelevantToTerm(summaryOutcome.value, term) &&
+                (allowMedia || !isEntertainmentMediaEntry(summaryOutcome.value))
+            ) {
                 summaryOutcome
             } else {
                 FetchOutcome.NotFound
@@ -649,7 +662,7 @@ class DictionaryService(
                 .addQueryParameter("action", "query")
                 .addQueryParameter("list", "search")
                 .addQueryParameter("srsearch", query)
-                .addQueryParameter("srlimit", "8")
+                .addQueryParameter("srlimit", "10")
                 .addQueryParameter("utf8", "1")
                 .addQueryParameter("format", "json")
                 .build()
@@ -683,6 +696,7 @@ class DictionaryService(
             val termLower = termClean.lowercase(Locale.ENGLISH)
             val termTokens = termLower.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }
             val isAcronym = isAllCapsAcronym(termClean)
+            val allowMedia = userExplicitlyAskedForMedia(termClean)
 
             var bestTitle: String? = null
             var bestScore = Double.NEGATIVE_INFINITY
@@ -699,6 +713,11 @@ class DictionaryService(
                     snippet.contains("may refer to") ||
                     snippet.contains("can refer to")
                 ) {
+                    continue
+                }
+
+                // Silently skip movies, songs, albums, books, TV shows, and video games unless user asked for media
+                if (!allowMedia && isEntertainmentMediaText(titleLower, null, snippet)) {
                     continue
                 }
 
@@ -750,6 +769,32 @@ class DictionaryService(
             }
             if (bestScore > 0.0) bestTitle else null
         }.getOrNull()
+    }
+
+    internal fun userExplicitlyAskedForMedia(term: String): Boolean {
+        val tokens = term.lowercase(Locale.ENGLISH)
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotBlank() }
+        return tokens.any { it in EXPLICIT_MEDIA_QUERY_TOKENS }
+    }
+
+    internal fun isEntertainmentMediaEntry(entry: WebLookupEntry): Boolean {
+        return isEntertainmentMediaText(
+            titleLower = entry.title.lowercase(Locale.ENGLISH),
+            subtitleLower = entry.subtitle?.lowercase(Locale.ENGLISH),
+            bodyLower = entry.summary.lowercase(Locale.ENGLISH)
+        )
+    }
+
+    private fun isEntertainmentMediaText(
+        titleLower: String,
+        subtitleLower: String?,
+        bodyLower: String
+    ): Boolean {
+        if (MEDIA_TITLE_PAREN_REGEX.containsMatchIn(titleLower)) return true
+        if (!subtitleLower.isNullOrBlank() && MEDIA_SUBTITLE_REGEX.containsMatchIn(subtitleLower)) return true
+        if (MEDIA_BODY_REGEX.containsMatchIn(bodyLower)) return true
+        return false
     }
 
     private fun isCandidateRelevantToTerm(
@@ -848,6 +893,7 @@ class DictionaryService(
 
     private fun fetchFromDuckDuckGoInstant(term: String): FetchOutcome<WebLookupEntry> {
         return try {
+            val allowMedia = userExplicitlyAskedForMedia(term)
             val url = "https://api.duckduckgo.com/".toHttpUrl()
                 .newBuilder()
                 .addQueryParameter("q", term)
@@ -864,7 +910,10 @@ class DictionaryService(
                 if (!resp.isSuccessful) return FetchOutcome.NetworkError
                 val body = UrlSecurity.readBoundedString(resp.body, MAX_RESPONSE_BYTES)
                 val parsed = parseDuckDuckGoJson(body, term)
-                if (parsed != null && isSummaryRelevantToTerm(parsed, term)) {
+                if (parsed != null &&
+                    isSummaryRelevantToTerm(parsed, term) &&
+                    (allowMedia || !isEntertainmentMediaEntry(parsed))
+                ) {
                     FetchOutcome.Hit(parsed)
                 } else {
                     FetchOutcome.NotFound
@@ -1220,6 +1269,30 @@ class DictionaryService(
             RegexOption.IGNORE_CASE
         )
         private val CITATION_YEAR_REGEX = Regex("\\b(1[5-9]\\d{2}|20[0-2]\\d),\\s+[A-Z]")
+
+        private val EXPLICIT_MEDIA_QUERY_TOKENS = setOf(
+            "movie", "movies", "film", "films", "cinema", "song", "songs", "album", "albums",
+            "book", "books", "novel", "novels", "series", "show", "tv", "band", "singer",
+            "actor", "actress", "director", "game", "games", "anime", "manga", "soundtrack",
+            "episode", "comic", "comics", "musical", "play", "poem", "lyrics", "cast"
+        )
+        private val MEDIA_TITLE_PAREN_REGEX = Regex(
+            "\\((?:\\d{4}\\s+)?(?:film|movie|song|album|ep|novel|book|band|tv series|television series|" +
+                "miniseries|video game|soundtrack|play|comic|comics|manga|anime|musical|single|" +
+                "franchise|episode|web series|short film|documentary|poem|poetry|sitcom|novella)\\b"
+        )
+        private val MEDIA_SUBTITLE_REGEX = Regex(
+            "\\b(?:film|movie|song|album|single|novel|book|tv series|television series|miniseries|" +
+                "video game|rock band|pop band|musical|soundtrack|manga|anime|comic book|web series|" +
+                "sitcom|fictional character|novella|short story|studio album|debut album|drama series)\\b"
+        )
+        private val MEDIA_BODY_REGEX = Regex(
+            "(?:\\bis an? (?:\\d{4}\\s+)?(?:[a-z\\-]+\\s+){0,3}(?:film|movie|song|album|novel|book|" +
+                "television series|tv series|miniseries|video game|studio album|debut album|soundtrack|" +
+                "animated|web series|sitcom|manga|anime|comic book|musical|play)\\b|" +
+                "\\b(?:directed by|starring\\s+[a-z]|recorded by|sung by|released as a single|" +
+                "studio album by|debut album by|soundtrack album|music video|box office|fictional character)\\b)"
+        )
 
         fun fastDictionaryOkHttpClient(): OkHttpClient = RssNetworkService.defaultOkHttpClient()
             .newBuilder()

@@ -2039,19 +2039,21 @@ private fun AnchoredWordLookupPopover(
 
                     // 1-Tap Adjacent Context Word Chips: expand single word into a phrase (e.g. + rate / + Exchange)
                     val queryLower = draftQuery.lowercase(Locale.ENGLISH)
-                    val canAddPrev = !prevWord.isNullOrBlank() &&
-                        !queryLower.contains(prevWord.lowercase(Locale.ENGLISH))
-                    val canAddNext = !nextWord.isNullOrBlank() &&
-                        !queryLower.contains(nextWord.lowercase(Locale.ENGLISH))
-                    if (canAddPrev || canAddNext) {
+                    val addablePrev = prevWord?.takeIf {
+                        it.isNotBlank() && !queryLower.contains(it.lowercase(Locale.ENGLISH))
+                    }
+                    val addableNext = nextWord?.takeIf {
+                        it.isNotBlank() && !queryLower.contains(it.lowercase(Locale.ENGLISH))
+                    }
+                    if (addablePrev != null || addableNext != null) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (canAddPrev && prevWord != null) {
+                            if (addablePrev != null) {
                                 Surface(
                                     onClick = {
-                                        val expanded = "$prevWord ${draftQuery.trim()}".trim()
+                                        val expanded = "$addablePrev ${draftQuery.trim()}".trim()
                                         draftQuery = expanded
                                         submitQuery(expanded, forceWeb = true)
                                     },
@@ -2060,17 +2062,17 @@ private fun AnchoredWordLookupPopover(
                                     contentColor = cs.onSurface
                                 ) {
                                     Text(
-                                        text = "+ $prevWord",
+                                        text = "+ $addablePrev",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                             }
-                            if (canAddNext && nextWord != null) {
+                            if (addableNext != null) {
                                 Surface(
                                     onClick = {
-                                        val expanded = "${draftQuery.trim()} $nextWord".trim()
+                                        val expanded = "${draftQuery.trim()} $addableNext".trim()
                                         draftQuery = expanded
                                         submitQuery(expanded, forceWeb = true)
                                     },
@@ -2079,7 +2081,7 @@ private fun AnchoredWordLookupPopover(
                                     contentColor = cs.onSurface
                                 ) {
                                     Text(
-                                        text = "+ $nextWord",
+                                        text = "+ $addableNext",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
