@@ -175,30 +175,34 @@ fun MarketTickerStrip(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = cs.surfaceContainerHigh,
+                    shape = CircleShape,
+                    color = cs.primary.copy(alpha = 0.06f),
                     contentColor = cs.onSurfaceVariant,
-                    modifier = Modifier.bouncyClickable(pressedScale = 0.92f, onClick = onRefreshMarkets)
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .bouncyClickable(pressedScale = 0.92f, onClick = onRefreshMarkets)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh prices",
-                        modifier = Modifier
-                            .padding(6.dp)
-                            .size(15.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh prices",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = cs.primaryContainer.copy(alpha = 0.85f),
+                    color = cs.primaryContainer.copy(alpha = 0.88f),
                     contentColor = cs.onPrimaryContainer,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.14f)),
                     modifier = Modifier.bouncyClickable(pressedScale = 0.93f, onClick = onOpenCustomize)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -218,7 +222,7 @@ fun MarketTickerStrip(
         }
 
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items(watchlist, key = { it.symbol }) { item ->
@@ -234,19 +238,19 @@ fun MarketTickerStrip(
                     shape = RoundedCornerShape(20.dp),
                     color = cs.surfaceContainerLow,
                     contentColor = cs.primary,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
                     modifier = Modifier
-                        .height(86.dp)
+                        .height(88.dp)
                         .bouncyClickable(pressedScale = 0.94f, onClick = onOpenCustomize)
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .clip(MaterialShapes.Clover4Leaf.toShape())
                                 .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center
@@ -258,7 +262,7 @@ fun MarketTickerStrip(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = "Edit List",
                             style = MaterialTheme.typography.labelSmall,
@@ -294,17 +298,17 @@ private fun MarketTickerCard(
         shape = RoundedCornerShape(20.dp),
         color = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.52f)),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
         tonalElevation = 1.dp,
         modifier = Modifier
-            .width(154.dp)
-            .height(86.dp)
+            .width(160.dp)
+            .height(88.dp)
             .bouncyClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -314,7 +318,7 @@ private fun MarketTickerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Box(
@@ -333,9 +337,9 @@ private fun MarketTickerCard(
                     }
                     Text(
                         text = item.shortLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = cs.onSurface,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -345,7 +349,7 @@ private fun MarketTickerCard(
                     Text(
                         text = "/${item.unitLabel}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = cs.onSurface.copy(alpha = 0.56f),
                         maxLines = 1
                     )
                 }
@@ -356,7 +360,7 @@ private fun MarketTickerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val priceText = quote?.let {
                         MarketDataService.formatPrice(it.price, item.currencySymbol)
                     } ?: "—"
@@ -368,8 +372,10 @@ private fun MarketTickerCard(
                     ) { txt ->
                         Text(
                             text = txt,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Black,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.Bold,
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -384,8 +390,10 @@ private fun MarketTickerCard(
 
                     Text(
                         text = pctText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
                         color = deltaColor,
                         maxLines = 1
                     )
@@ -396,8 +404,8 @@ private fun MarketTickerCard(
                         points = quote.sparkline,
                         lineColor = deltaColor,
                         modifier = Modifier
-                            .width(42.dp)
-                            .height(26.dp)
+                            .width(40.dp)
+                            .height(24.dp)
                     )
                 }
             }

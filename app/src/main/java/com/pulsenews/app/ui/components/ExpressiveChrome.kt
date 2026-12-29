@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulsenews.app.ui.theme.PlayfulSpinningEmblem
 import com.pulsenews.app.ui.theme.bouncyClickable
+import com.pulsenews.app.ui.theme.innerTopHighlight
+import com.pulsenews.app.ui.theme.softTintedShadow
 
 @Stable
 class ScrollChromeController(
@@ -120,7 +122,8 @@ class ScrollChromeController(
 fun rememberScrollChromeController(): ScrollChromeController = remember { ScrollChromeController() }
 
 /**
- * Material 3 Expressive Floating Header Card with cheerful gradient icon medallion.
+ * Material 3 Expressive Floating Header Card with soft tinted elevation, 8pt rhythm,
+ * and clean opacity hierarchy (100% title, 68% subtitle).
  */
 @Composable
 fun ExpressiveFloatingHeader(
@@ -138,6 +141,8 @@ fun ExpressiveFloatingHeader(
 ) {
     val spatialSpring = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpring = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val cs = MaterialTheme.colorScheme
+    val headerShape = RoundedCornerShape(28.dp)
 
     AnimatedVisibility(
         visible = visible,
@@ -146,23 +151,24 @@ fun ExpressiveFloatingHeader(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
+            shape = headerShape,
+            color = cs.surfaceContainerHigh.copy(alpha = 0.96f),
+            contentColor = cs.onSurface,
+            tonalElevation = 2.dp,
+            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .softTintedShadow(elevation = 10.dp, shape = headerShape, tint = cs.primary)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (leadingIcon != null) {
                     PlayfulSpinningEmblem(
@@ -171,21 +177,21 @@ fun ExpressiveFloatingHeader(
                         containerColor = leadingContainerColor,
                         contentColor = leadingContentColor,
                         triggerKey = title,
-                        size = 42.dp,
-                        iconSize = 21.dp,
+                        size = 44.dp,
+                        iconSize = 22.dp,
                         onClick = onLeadingClick
                     )
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() }
@@ -194,7 +200,7 @@ fun ExpressiveFloatingHeader(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = cs.onSurface.copy(alpha = 0.68f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -222,8 +228,8 @@ data class FloatingNavDestination(
 )
 
 /**
- * Playful Material 3 Expressive Split Floating Bottom Dock:
- * Calm, refined M3E tonal pill with springy icon scale bounce and haptic tap.
+ * Thumb-zone Material 3 Expressive Split Floating Bottom Dock with soft brand-tinted shadow,
+ * 48dp touch targets, and subtle inner top-edge sheen on the primary CTA.
  */
 @Composable
 fun ExpressiveFloatingBottomDock(
@@ -242,6 +248,7 @@ fun ExpressiveFloatingBottomDock(
     val effectsSpring = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val haptic = LocalHapticFeedback.current
     val cs = MaterialTheme.colorScheme
+    val dockShape = RoundedCornerShape(50)
 
     AnimatedVisibility(
         visible = visible,
@@ -258,16 +265,17 @@ fun ExpressiveFloatingBottomDock(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = dockShape,
                 color = cs.surfaceContainerHigh.copy(alpha = 0.97f),
                 contentColor = cs.onSurface,
-                tonalElevation = 6.dp,
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.weight(1f, fill = false)
+                tonalElevation = 3.dp,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.10f)),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .softTintedShadow(elevation = 14.dp, shape = dockShape, tint = cs.primary)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -278,7 +286,7 @@ fun ExpressiveFloatingBottomDock(
                             label = "navPillBg"
                         )
                         val pillFg by animateColorAsState(
-                            targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            targetValue = if (selected) cs.onPrimaryContainer else cs.onSurface.copy(alpha = 0.68f),
                             label = "navPillFg"
                         )
                         val horizontalPad by animateDpAsState(
@@ -286,7 +294,7 @@ fun ExpressiveFloatingBottomDock(
                             label = "navPillPad"
                         )
                         val iconScale by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = if (selected) 1.12f else 1f,
+                            targetValue = if (selected) 1.10f else 1f,
                             animationSpec = androidx.compose.animation.core.spring(
                                 dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
                                 stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
@@ -296,7 +304,7 @@ fun ExpressiveFloatingBottomDock(
 
                         Box(
                             modifier = Modifier
-                                .height(44.dp)
+                                .height(46.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(pillBg)
                                 .bouncyClickable(pressedScale = 0.92f) {
@@ -341,7 +349,7 @@ fun ExpressiveFloatingBottomDock(
                                     Text(
                                         text = dest.label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = pillFg,
                                         maxLines = 1
                                     )
@@ -366,20 +374,24 @@ fun ExpressiveFloatingBottomDock(
                 targetValue = if (actionActive) cs.onTertiaryContainer else cs.onPrimary,
                 label = "dockActionFg"
             )
+            val actionShape = RoundedCornerShape(actionCorner)
 
             Surface(
-                shape = RoundedCornerShape(actionCorner),
+                shape = actionShape,
                 color = actionBg,
                 contentColor = actionFg,
-                shadowElevation = 8.dp,
                 modifier = Modifier
                     .size(56.dp)
+                    .softTintedShadow(elevation = 12.dp, shape = actionShape, tint = cs.primary)
                     .bouncyClickable(pressedScale = 0.89f) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onActionClick()
                     }
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.innerTopHighlight(actionShape, alpha = 0.24f),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = actionIcon,
                         contentDescription = actionContentDescription,
@@ -403,10 +415,11 @@ fun HeaderPillIconButton(
     badgeCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (highlighted) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.82f)
-    val fg = tint ?: if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurface
+    val cs = MaterialTheme.colorScheme
+    val bg = if (highlighted) cs.primaryContainer
+    else cs.primary.copy(alpha = 0.06f)
+    val fg = tint ?: if (highlighted) cs.onPrimaryContainer
+    else cs.onSurface
 
     val spinAngle = if (isSpinning) {
         val transition = rememberInfiniteTransition(label = "headerIconSpin")
@@ -428,15 +441,16 @@ fun HeaderPillIconButton(
         shape = CircleShape,
         color = bg,
         contentColor = fg,
-        modifier = modifier.size(38.dp)
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = if (highlighted) 0.18f else 0.05f)),
+        modifier = modifier.size(44.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (badgeCount > 0) {
                 BadgedBox(
                     badge = {
                         Badge(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary
                         ) {
                             Text(if (badgeCount > 9) "9+" else badgeCount.toString())
                         }

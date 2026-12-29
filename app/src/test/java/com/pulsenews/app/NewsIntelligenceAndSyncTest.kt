@@ -635,4 +635,28 @@ class NewsIntelligenceAndSyncTest {
             }
         }
     }
+
+    @Test
+    fun smartSearchExtractsTrendingTopicsAndReaderPersonaCelebratesIdentity() {
+        val titles = listOf(
+            "ISRO schedules next lunar rover test for autumn",
+            "ISRO partners with universities on orbital telemetry",
+            "Semiconductor plants expand across Gujarat and Tamil Nadu",
+            "Global semiconductor demand lifts Asian exports",
+            "RBI signals steady policy stance on inflation"
+        )
+        val trending = com.pulsenews.app.ui.components.extractTrendingFeedKeywords(titles, maxCount = 6)
+        assertTrue("ISRO" in trending)
+        assertTrue("Semiconductor" in trending)
+        assertTrue(trending.size in 3..6)
+
+        val emptyFallback = com.pulsenews.app.ui.components.extractTrendingFeedKeywords(emptyList(), maxCount = 5)
+        assertEquals(5, emptyFallback.size)
+
+        val streakPersona = com.pulsenews.app.ui.theme.readerPersonaInsight(streakDays = 9, totalReadCount = 20, totalMinutesRead = 80)
+        assertTrue(streakPersona.contains("9-day streak"))
+
+        val deepDivePersona = com.pulsenews.app.ui.theme.readerPersonaInsight(streakDays = 1, totalReadCount = 4, totalMinutesRead = 28)
+        assertTrue(deepDivePersona.contains("Deep-Dive"))
+    }
 }

@@ -477,37 +477,58 @@ private fun ReadingHabitsStrip(
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HabitStatTile(
-                icon = Icons.Rounded.LocalFireDepartment,
-                value = "${stats.streakDays}d",
-                label = "Streak",
-                tint = cs.primary
+            Text(
+                text = com.pulsenews.app.ui.theme.readerPersonaInsight(
+                    streakDays = stats.streakDays,
+                    totalReadCount = stats.totalReadCount,
+                    totalMinutesRead = stats.totalMinutesRead
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            HabitStatTile(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
-                value = "${stats.totalReadCount}",
-                label = "Read",
-                tint = cs.primary
-            )
-            HabitStatTile(
-                icon = Icons.Rounded.Schedule,
-                value = "${stats.totalMinutesRead}m",
-                label = "Time",
-                tint = cs.secondary
-            )
-            HabitStatTile(
-                icon = Icons.Rounded.FormatQuote,
-                value = "$highlightCount",
-                label = "Quotes",
-                tint = cs.tertiary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HabitStatTile(
+                    icon = Icons.Rounded.LocalFireDepartment,
+                    value = "${stats.streakDays}d",
+                    label = "Streak",
+                    tint = cs.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                HabitStatTile(
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    value = "${stats.totalReadCount}",
+                    label = "Read",
+                    tint = cs.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                HabitStatTile(
+                    icon = Icons.Rounded.Schedule,
+                    value = "${stats.totalMinutesRead}m",
+                    label = "Time",
+                    tint = cs.secondary,
+                    modifier = Modifier.weight(1f)
+                )
+                HabitStatTile(
+                    icon = Icons.Rounded.FormatQuote,
+                    value = "$highlightCount",
+                    label = "Quotes",
+                    tint = cs.tertiary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -517,29 +538,43 @@ private fun HabitStatTile(
     icon: ImageVector,
     value: String,
     label: String,
-    tint: Color
+    tint: Color,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.primary.copy(alpha = 0.05f),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
+        modifier = modifier
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 1
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurface.copy(alpha = 0.66f),
+                    maxLines = 1
+                )
+            }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -555,20 +590,20 @@ private fun HighlightCard(
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.08f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .width(3.5.dp)
+                        .width(4.dp)
                         .height(48.dp)
                         .background(cs.primary, RoundedCornerShape(50))
                 )
@@ -577,7 +612,7 @@ private fun HighlightCard(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontStyle = FontStyle.Italic
                     ),
-                    color = cs.onSurface,
+                    color = cs.onSurface.copy(alpha = 0.88f),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -591,7 +626,7 @@ private fun HighlightCard(
                     Text(
                         text = highlight.articleTitle,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = cs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -599,19 +634,19 @@ private fun HighlightCard(
                     Text(
                         text = "${highlight.sourceTitle} · ${Formatters.relativeTime(highlight.createdAt)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant
+                        color = cs.onSurface.copy(alpha = 0.64f)
                     )
                 }
 
-                IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Share highlight", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onShare, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Share highlight", modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                     Icon(
                         Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete highlight",
                         tint = cs.error,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

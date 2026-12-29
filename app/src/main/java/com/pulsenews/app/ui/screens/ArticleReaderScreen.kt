@@ -57,6 +57,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.pulsenews.app.ui.theme.softTintedShadow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -383,7 +385,10 @@ fun ArticleReaderScreen(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .fillMaxHeight()
                     .verticalScroll(scrollState)
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -892,8 +897,10 @@ fun ArticleReaderScreen(
                                         ) {
                                             Text(
                                                 text = "${idx + 1}/${inlineImages.size}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
                                     }
@@ -902,6 +909,24 @@ fun ArticleReaderScreen(
                         }
                     }
                 }
+
+                // Peak-End Rule Closure Card: celebrates story completion with thumb-zone next actions
+                com.pulsenews.app.ui.components.ArticleFinishedClosureCard(
+                    sourceTitle = article.sourceTitle,
+                    readTimeMinutes = article.readTimeMinutes,
+                    isBookmarked = article.isBookmarked,
+                    onToggleBookmark = { onToggleBookmark(article.id) },
+                    onShare = {
+                        val cleanUrl = NewsIntelligenceEngine.cleanShareUrl(article.link)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, article.title)
+                            putExtra(Intent.EXTRA_TEXT, "${article.title}\n\n$cleanUrl")
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share article"))
+                    },
+                    onBackToFeed = onBack
+                )
             }
 
             // Persistent subtle 3dp reading progress line right below status bar
@@ -929,23 +954,30 @@ fun ArticleReaderScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
+                val topBarShape = RoundedCornerShape(28.dp)
+                val barCs = MaterialTheme.colorScheme
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = topBarShape,
+                    color = barCs.surfaceContainerHigh.copy(alpha = 0.96f),
+                    contentColor = barCs.onSurface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, barCs.primary.copy(alpha = 0.08f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .softTintedShadow(
+                            elevation = 10.dp,
+                            shape = topBarShape,
+                            tint = barCs.primary
+                        )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         HeaderPillIconButton(
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -971,7 +1003,7 @@ fun ArticleReaderScreen(
                                 text = article.sourceTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = barCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -980,16 +1012,16 @@ fun ArticleReaderScreen(
                         if (article.fullContentFetched && !article.fullContentText.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = barCs.tertiaryContainer,
+                                contentColor = barCs.onTertiaryContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Text("Offline", style = MaterialTheme.typography.labelSmall)
+                                    Text("Offline", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -1002,7 +1034,7 @@ fun ArticleReaderScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1011,22 +1043,28 @@ fun ArticleReaderScreen(
                     enter = slideInVertically(animationSpec = spatialSpring) { it + 80 } + fadeIn(effectsSpring),
                     exit = slideOutVertically(animationSpec = spatialSpring) { it + 80 } + fadeOut(effectsSpring)
                 ) {
+                    val pillBarShape = RoundedCornerShape(50)
+                    val barCs = MaterialTheme.colorScheme
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            tonalElevation = 6.dp,
-                            shadowElevation = 10.dp,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                            shape = pillBarShape,
+                            tonalElevation = 3.dp,
+                            color = barCs.primaryContainer,
+                            contentColor = barCs.onPrimaryContainer,
+                            border = BorderStroke(1.dp, barCs.primary.copy(alpha = 0.16f)),
+                            modifier = Modifier.softTintedShadow(
+                                elevation = 12.dp,
+                                shape = pillBarShape,
+                                tint = barCs.primary
+                            )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 // Native Offline Audio Narration trigger
                                 val isPlayingThisArticle = audioController.isActive &&

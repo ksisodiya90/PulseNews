@@ -67,7 +67,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -130,6 +129,7 @@ import com.pulsenews.app.ui.components.CompareCoverageSheet
 import com.pulsenews.app.ui.components.MarketQuoteDetailSheet
 import com.pulsenews.app.ui.components.MarketTickerStrip
 import com.pulsenews.app.ui.theme.PlayfulPalette
+import com.pulsenews.app.ui.theme.softTintedShadow
 import com.pulsenews.app.ui.util.ArticleAudioController
 import com.pulsenews.app.ui.util.Formatters
 import com.pulsenews.app.ui.viewmodel.ArticleReadFilter
@@ -258,20 +258,11 @@ fun NewsFeedScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             if (uiState.isInitialLoading && uiState.articles.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ContainedLoadingIndicator()
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = "Curating India, World & ${uiState.selectedCity} news…",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                com.pulsenews.app.ui.components.FolioSkeletonFeedList(
+                    subtitle = "Curating India, World & ${uiState.selectedCity} news…",
+                    topPadding = feedTopPadding,
+                    bottomPadding = feedBottomPadding
+                )
             } else {
                 val headerContent: @Composable () -> Unit = {
                     FeedHeaderControls(
@@ -288,6 +279,16 @@ fun NewsFeedScreen(
                         onClearCategory = { onCategorySelected("All") },
                         onResetSmartFilters = onResetSmartFilters,
                         onClearSourceFilter = onClearSourceFilter
+                    )
+                }
+
+                val closureContent: @Composable () -> Unit = {
+                    com.pulsenews.app.ui.components.FeedClosureCard(
+                        editionTitle = headerTitle,
+                        storyCount = clusters.size,
+                        streakDays = uiState.readingStats.streakDays,
+                        onOpenDigest = onOpenDailyDigest,
+                        onRefresh = onRefresh
                     )
                 }
 
@@ -340,7 +341,7 @@ fun NewsFeedScreen(
                                     top = feedTopPadding,
                                     bottom = feedBottomPadding
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 item(key = "header", contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
@@ -405,6 +406,7 @@ fun NewsFeedScreen(
                                                 .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
+                                    item(key = "feed_closure", contentType = "closure") { closureContent() }
                                 }
                             }
                         }
@@ -414,12 +416,12 @@ fun NewsFeedScreen(
                                 state = smallListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
-                                    start = 14.dp,
-                                    end = 14.dp,
+                                    start = 16.dp,
+                                    end = 16.dp,
                                     top = feedTopPadding,
                                     bottom = feedBottomPadding
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 item(key = "header", contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
@@ -454,6 +456,7 @@ fun NewsFeedScreen(
                                                 .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
+                                    item(key = "feed_closure", contentType = "closure") { closureContent() }
                                 }
                             }
                         }
@@ -464,13 +467,13 @@ fun NewsFeedScreen(
                                 columns = GridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
-                                    start = 14.dp,
-                                    end = 14.dp,
+                                    start = 16.dp,
+                                    end = 16.dp,
                                     top = feedTopPadding,
                                     bottom = feedBottomPadding
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 item(key = "header", span = { GridItemSpan(2) }, contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
@@ -505,6 +508,7 @@ fun NewsFeedScreen(
                                                 .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
+                                    item(key = "feed_closure", span = { GridItemSpan(2) }, contentType = "closure") { closureContent() }
                                 }
                             }
                         }
@@ -515,13 +519,13 @@ fun NewsFeedScreen(
                                 columns = StaggeredGridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
-                                    start = 14.dp,
-                                    end = 14.dp,
+                                    start = 16.dp,
+                                    end = 16.dp,
                                     top = feedTopPadding,
                                     bottom = feedBottomPadding
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalItemSpacing = 10.dp
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalItemSpacing = 12.dp
                             ) {
                                 item(key = "header", span = StaggeredGridItemSpan.FullLine, contentType = "header") { headerContent() }
                                 if (clusters.isEmpty()) {
@@ -556,6 +560,7 @@ fun NewsFeedScreen(
                                                 .trackArticleBounds(boundsRegistry, article.id)
                                         )
                                     }
+                                    item(key = "feed_closure", span = StaggeredGridItemSpan.FullLine, contentType = "closure") { closureContent() }
                                 }
                             }
                         }
@@ -573,9 +578,10 @@ fun NewsFeedScreen(
                 .align(Alignment.BottomEnd)
                 .padding(
                     end = 16.dp,
-                    bottom = navBarBottom + if (audioController.isActive) 156.dp else 90.dp
+                    bottom = navBarBottom + if (audioController.isActive) 156.dp else 92.dp
                 )
         ) {
+            val pillShape = RoundedCornerShape(50)
             Surface(
                 onClick = {
                     chromeController.show()
@@ -588,13 +594,17 @@ fun NewsFeedScreen(
                         }
                     }
                 },
-                shape = RoundedCornerShape(50),
+                shape = pillShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shadowElevation = 6.dp
+                modifier = Modifier.softTintedShadow(
+                    elevation = 10.dp,
+                    shape = pillShape,
+                    tint = MaterialTheme.colorScheme.primary
+                )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -605,7 +615,7 @@ fun NewsFeedScreen(
                     )
                     Text(
                         text = "Top",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -760,29 +770,22 @@ private fun FeedHeaderControls(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (uiState.recentSearches.isNotEmpty()) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items(uiState.recentSearches, key = { "rec_$it" }) { recent ->
-                            FilterChip(
-                                selected = localSearchQuery.equals(recent, true),
-                                onClick = {
-                                    localSearchQuery = recent
-                                    onSearchQueryChange(recent)
-                                },
-                                label = { Text(recent) },
-                                shape = RoundedCornerShape(50)
-                            )
-                        }
-                        item(key = "clear_recent") {
-                            TextButton(onClick = onClearRecentSearches) {
-                                Text("Clear")
-                            }
-                        }
-                    }
+                val trendingKeywords = remember(uiState.articles) {
+                    com.pulsenews.app.ui.components.extractTrendingFeedKeywords(
+                        uiState.articles.map { it.title }
+                    )
                 }
+                com.pulsenews.app.ui.components.SmartSearchCompanionStrip(
+                    recentSearches = uiState.recentSearches,
+                    trendingKeywords = trendingKeywords,
+                    currentQuery = localSearchQuery,
+                    onSelectQuery = { selected ->
+                        localSearchQuery = selected
+                        onSearchQueryChange(selected)
+                        onCommitRecentSearch(selected)
+                    },
+                    onClearRecent = onClearRecentSearches
+                )
             }
         }
 

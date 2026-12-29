@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -456,3 +457,75 @@ fun PlayfulBookmarkButton(
         }
     }
 }
+
+/**
+ * Strict 8-point grid spacing tokens (divisible by 4 or 8) for consistent visual rhythm.
+ */
+object FolioSpacing {
+    val xs: Dp = 4.dp
+    val sm: Dp = 8.dp
+    val md: Dp = 12.dp
+    val lg: Dp = 16.dp
+    val xl: Dp = 24.dp
+    val xxl: Dp = 32.dp
+}
+
+/**
+ * Soft background/brand-matched shadow instead of harsh pure-black drop shadows.
+ */
+fun Modifier.softTintedShadow(
+    elevation: Dp,
+    shape: Shape,
+    tint: Color
+): Modifier = composed {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val resolvedTint = if (isDark) tint.copy(alpha = 0.45f) else tint.copy(alpha = 0.28f)
+    this.shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = resolvedTint,
+        spotColor = resolvedTint,
+        clip = false
+    )
+}
+
+/**
+ * Subtle translucent top-edge highlight that gives primary CTAs and floating pills tactile depth.
+ */
+fun Modifier.innerTopHighlight(
+    shape: Shape,
+    alpha: Float = 0.22f
+): Modifier = composed {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val topAlpha = if (isDark) alpha * 0.65f else alpha
+    this
+        .clip(shape)
+        .background(
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = topAlpha),
+                    0.32f to Color.Transparent,
+                    1.0f to Color.Transparent
+                )
+            )
+        )
+}
+
+/**
+ * Vanity-Mirror identity tagline celebrating who the reader is rather than raw counts alone.
+ */
+fun readerPersonaInsight(
+    streakDays: Int,
+    totalReadCount: Int,
+    totalMinutesRead: Int
+): String {
+    val avgMin = if (totalReadCount > 0) totalMinutesRead / totalReadCount else 0
+    return when {
+        streakDays >= 7 -> "Dedicated Daily Briefing Reader · $streakDays-day streak"
+        avgMin >= 5 && totalReadCount >= 3 -> "Deep-Dive Thinker · prefers thoughtful long reads"
+        totalReadCount >= 15 -> "Sharp News Curator · always ahead of the curve"
+        streakDays >= 2 -> "Building a Calm Reading Habit · $streakDays days strong"
+        else -> "Mindful Reader · you showed up today"
+    }
+}
+
